@@ -5,7 +5,10 @@ const SAVE_PATH := "user://owl-room.cfg"
 const SPAWN := Vector2(85, 456)
 const SHOP := Vector2(405, 456)
 const LOOKOUT := Vector2(865, 176)
+const SISTER_EXIT := Vector2(908, 176)
+const TRAIL_MARKER := Vector2(1195, 394)
 const COST := 3
+const RESCUE_REWARD := 4
 
 @export var ledges: Array[Rect2] = [
 	Rect2(0, 456, 1120, 78), Rect2(500, 385, 126, 28),
@@ -28,6 +31,12 @@ var tokens: Array[Polygon2D] = []
 var wallet := 0
 var learned := false
 var reached := false
+var sister_rescued := false
+var sister: Sprite2D
+var cage: Node2D
+var pointing_texture: AtlasTexture
+var rescue_in_progress := false
+var hint_time := 0.0
 var time := 0.0
 var status: Label
 var prompt: Label
@@ -46,6 +55,7 @@ func _ready() -> void:
 	var platform_texture := _art("platform")
 	for rect in ledges:
 		_build_ledge(rect, platform_texture)
+	_build_rescue()
 	for index in finds.size():
 		var marker := _polygon(self, [
 			Vector2(0, -9), Vector2(6, 0), Vector2(0, 9), Vector2(-6, 0)
@@ -63,7 +73,12 @@ func _ready() -> void:
 	camera.position = Vector2(480, 270)
 	camera.make_current()
 	_build_hud()
-	message = "До оглядової гілки веде подвійний стрибок." if learned else "Збери три знахідки й відвідай сову."
+	if sister_rescued:
+		message = "Сестру врятовано."
+	elif learned:
+		message = "До клітки на верхній гілці веде подвійний стрибок."
+	else:
+		message = "Збери три знахідки й відвідай сову."
 
 func _bind(action: StringName, keys: Array) -> void:
 	if not InputMap.has_action(action):
@@ -157,6 +172,54 @@ func _build_ledge(rect: Rect2, texture: Texture2D) -> void:
 	body.add_child(collider)
 	add_child(body)
 
+func _sister_frame(region: Rect2) -> AtlasTexture:
+	var frame := AtlasTexture.new()
+	frame.atlas = preload("res://art/sister.png")
+	frame.region = region
+	frame.filter_clip = true
+	return frame
+
+func _build_rescue() -> void:
+	var seated := _sister_frame(Rect2(67, 200, 708, 490))
+	pointing_texture = _sister_frame(Rect2(1175, 40, 985, 625))
+	sister = _image(self, seated, Rect2(LOOKOUT.x - 20, LOOKOUT.y - 44, 58, 40))
+	sister.z_index = 1
+	cage = Node2D.new()
+	cage.position = LOOKOUT + Vector2(-32, 0)
+	cage.z_index = 2
+	add_child(cage)
+	_image(cage, _art("cage"), Rect2(0, -72, 81, 72))
+	var marker := Node2D.new()
+	marker.position = TRAIL_MARKER
+	add_child(marker)
+	_polygon(marker, [Vector2(-3, 0), Vector2(-2, -40), Vector2(4, -40), Vector2(4, 0)], Color("#60432f"))
+	_polygon(marker, [Vector2(1, -35), Vector2(25, -30), Vector2(18, -25),
+		Vector2(25, -20), Vector2(1, -23)], Color("#ca934d"))
+	if sister_rescued:
+		cage.scale.x = 0.14
+		_show_pointing_pose()
+
+func _show_pointing_pose() -> void:
+	sister.texture = pointing_texture
+	sister.scale = Vector2(76, 48) / pointing_texture.get_size()
+	sister.position = SISTER_EXIT + Vector2(0, -24)
+
+func _rescue_sister() -> void:
+	sister_rescued = true
+	rescue_in_progress = true
+	wallet += RESCUE_REWARD
+	_save()
+	var scene := create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	scene.tween_property(cage, "scale:x", 0.14, 0.35)
+	scene.tween_property(sister, "position:x", SISTER_EXIT.x, 0.30)
+	scene.tween_callback(_show_pointing_pose)
+	scene.tween_callback(_point_east)
+
+func _point_east() -> void:
+	rescue_in_progress = false
+	hint_time = 2.4
+	message = "Сестру врятовано."
+
 func _build_hud() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
@@ -181,7 +244,11 @@ func _build_hud() -> void:
 
 func _process(delta: float) -> void:
 	time += delta
-	last_camera_x = lerpf(last_camera_x, clampf(fennec.position.x + 45.0, 480.0, 1100.0), minf(delta * 6.0, 1.0))
+	hint_time = maxf(hint_time - delta, 0.0)
+	var camera_target := fennec.position.x + 45.0
+	if hint_time > 0.0:
+		camera_target = lerpf(camera_target, TRAIL_MARKER.x, 0.64)
+	last_camera_x = lerpf(last_camera_x, clampf(camera_target, 480.0, 1100.0), minf(delta * 6.0, 1.0))
 	camera.position.x = last_camera_x
 	backdrop.position.x = 660.0 + (last_camera_x - 480.0) * 0.69
 	middle.position.x = (last_camera_x - 480.0) * 0.43
@@ -198,22 +265,32 @@ func _process(delta: float) -> void:
 			_save()
 	if not reached and fennec.is_on_floor() and fennec.position.distance_to(LOOKOUT) < 70.0:
 		reached = true
-		message = "Оглядова гілка. Звідси видно стежку далі в крони."
 		_save()
 	if fennec.position.y > 595.0:
 		fennec.respawn(SPAWN)
 	fennec.position.x = clampf(fennec.position.x, 12.0, 1568.0)
 	status.text = "Знахідки %d   ·   Стрибок ×%d" % [wallet, fennec.jump_limit]
-	var near_owl := fennec.position.distance_to(SHOP) < 66.0
-	prompt.text = ("E · Дупло сови    " if near_owl else "") + message + "\nA/D або ←/→ · рух    Пробіл · стрибок    R · повернутися"
+	var action_hint := ""
+	if fennec.position.distance_to(SHOP) < 66.0:
+		action_hint = "E · Дупло сови    "
+	elif not sister_rescued and fennec.position.distance_to(LOOKOUT) < 55.0:
+		action_hint = "E · Відкрити клітку    "
+	elif sister_rescued and not rescue_in_progress and fennec.position.distance_to(SISTER_EXIT) < 55.0:
+		action_hint = "E · Подивитися, куди вказує сестра    "
+	prompt.text = action_hint + message + "\nA/D або ←/→ · рух    Пробіл · стрибок    R · повернутися"
 
 func _unhandled_input(event: InputEvent) -> void:
 	if fennec == null or event.is_echo():
 		return
 	if event.is_action_pressed("respawn"):
 		fennec.respawn(SPAWN)
-	if event.is_action_pressed("interact") and fennec.position.distance_to(SHOP) < 66.0:
-		_buy_jump()
+	if event.is_action_pressed("interact"):
+		if fennec.position.distance_to(SHOP) < 66.0:
+			_buy_jump()
+		elif not sister_rescued and fennec.position.distance_to(LOOKOUT) < 55.0:
+			_rescue_sister()
+		elif sister_rescued and not rescue_in_progress and fennec.position.distance_to(SISTER_EXIT) < 55.0:
+			_point_east()
 
 func _buy_jump() -> void:
 	if learned:
@@ -233,6 +310,7 @@ func _save() -> void:
 	config.set_value("room", "found", found)
 	config.set_value("room", "learned", learned)
 	config.set_value("room", "reached", reached)
+	config.set_value("room", "sister_rescued", sister_rescued)
 	var result := config.save(SAVE_PATH)
 	if result != OK:
 		push_warning("Не вдалося записати прогрес: %s" % error_string(result))
@@ -244,6 +322,7 @@ func _load_progress() -> void:
 	wallet = maxi(0, int(config.get_value("room", "wallet", 0)))
 	learned = bool(config.get_value("room", "learned", false))
 	reached = bool(config.get_value("room", "reached", false))
+	sister_rescued = bool(config.get_value("room", "sister_rescued", false))
 	var stored: Array = config.get_value("room", "found", [])
 	for index in stored:
 		if typeof(index) == TYPE_INT and index >= 0 and index < finds.size() and index not in found:
