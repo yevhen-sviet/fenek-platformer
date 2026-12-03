@@ -2,9 +2,9 @@ extends Node2D
 
 const Fennec = preload("res://fennec.gd")
 const Controls = preload("res://game_input.gd")
+const WoodlandDepth = preload("res://woodland_depth.gd")
 const DISTANCE = preload("res://art/flooded-basin.png")
 const DRIFTWOOD = preload("res://art/driftwood.png")
-const FERNS = preload("res://art/fern-framing.png")
 const WATER_EFFECT = preload("res://basin_water.gdshader")
 const FOREST_PATH := "res://forest.tscn"
 const SKILLS_PATH := "user://owl-room.cfg"
@@ -18,7 +18,7 @@ const WATERLINE := 462.0
 var fennec: Fennec
 var camera: Camera2D
 var backdrop: Sprite2D
-var foreground: Node2D
+var depth: WoodlandDepth
 var moving_log: AnimatableBody2D
 var instructions: Label
 var track_light: Polygon2D
@@ -62,6 +62,9 @@ func _sprite(parent: Node, texture: Texture2D, box: Rect2) -> Sprite2D:
 func _build_landscape() -> void:
 	backdrop = _sprite(self, DISTANCE, Rect2(-160, -45, 2020, 640))
 	backdrop.z_index = -20
+	depth = WoodlandDepth.new()
+	add_child(depth)
+	depth.build(true, WORLD_END)
 
 	var surface := Polygon2D.new()
 	surface.polygon = PackedVector2Array([Vector2(-30, WATERLINE), Vector2(WORLD_END + 30.0, WATERLINE),
@@ -78,13 +81,6 @@ func _build_landscape() -> void:
 	_add_log(Rect2(629, 415, 163, 46), true)
 	_add_log(Rect2(889, 408, 344, 78))
 	_add_log(Rect2(1828, 422, 302, 81))
-
-	foreground = Node2D.new()
-	foreground.z_index = 3
-	add_child(foreground)
-	_sprite(foreground, FERNS, Rect2(-112, 374, 252, 180))
-	_sprite(foreground, FERNS, Rect2(752, 464, 239, 93)).flip_h = true
-	_sprite(foreground, FERNS, Rect2(1880, 469, 290, 92))
 
 	var trail_origin := TRACKS + Vector2(-47, -1)
 	for index in 5:
@@ -163,7 +159,7 @@ func _process(delta: float) -> void:
 	screen_x = lerpf(screen_x, clampf(fennec.position.x + 65.0, 480.0, WORLD_END - 480.0), minf(delta * 6.5, 1.0))
 	camera.position.x = screen_x
 	backdrop.position.x = 850.0 + (screen_x - 480.0) * 0.56
-	foreground.position.x = -(screen_x - 480.0) * 0.12
+	depth.follow(screen_x, seconds)
 	track_light.modulate.a = 0.82 + sin(seconds * 3.0) * 0.18
 	if splash_left > 0.0:
 		splash_left = maxf(splash_left - delta, 0.0)

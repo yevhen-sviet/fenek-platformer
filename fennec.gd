@@ -8,18 +8,19 @@ const JUMP_SPEED := 425.0
 const BUFFER_TIME := 0.12
 const COYOTE_TIME := 0.095
 const LAND_TIME := 0.095
-const MOTION_SCALE := 0.175
-const IDLE_TEXTURE = preload("res://art/fennec.png")
-const MOTION_TEXTURE = preload("res://art/fennec-motion.png")
+const MOTION_SCALE := 0.166
+const IDLE_TEXTURE = preload("res://art/fennec-natural-idle.png")
+const MOTION_TEXTURE = preload("res://art/fennec-natural-motion.png")
+const IDLE_REGION := Rect2(130, 23, 1345, 951)
 
 # Each motion frame has an atlas region and a pivot measured from that region.
 const FRAME_REGIONS := [
-	Rect2(12, 95, 490, 303), Rect2(535, 125, 432, 277), Rect2(1025, 113, 488, 311),
-	Rect2(39, 525, 427, 420), Rect2(544, 580, 417, 290), Rect2(1026, 659, 480, 263)
+	Rect2(12, 89, 523, 281), Rect2(548, 91, 455, 294), Rect2(1025, 85, 499, 327),
+	Rect2(11, 507, 474, 461), Rect2(526, 599, 488, 318), Rect2(1017, 654, 513, 273)
 ]
 const FRAME_PIVOTS := [
-	Vector2(280, 294), Vector2(253, 268), Vector2(274, 302),
-	Vector2(230, 418), Vector2(241, 286), Vector2(261, 255)
+	Vector2(302, 274), Vector2(224, 286), Vector2(265, 320),
+	Vector2(255, 452), Vector2(254, 311), Vector2(266, 267)
 ]
 const STRIDE := [0, 1, 2, 1]
 const RISE_FRAME := 3
@@ -48,7 +49,7 @@ func _ready() -> void:
 	body_shape.position = Vector2(0, -16)
 	add_child(body_shape)
 	floor_snap_length = 1.0
-	idle = _atlas(IDLE_TEXTURE, Rect2(330, 40, 1110, 800))
+	idle = _atlas(IDLE_TEXTURE, IDLE_REGION)
 	for region in FRAME_REGIONS:
 		frames.append(_atlas(MOTION_TEXTURE, region))
 	sprite = Sprite2D.new()
@@ -119,8 +120,8 @@ func _draw_pose(frame: int) -> void:
 	pose = frame
 	if frame == IDLE_POSE:
 		sprite.texture = idle
-		sprite.scale = Vector2(83.0 / 1110.0 * facing, 60.0 / 800.0)
-		sprite.position = Vector2(-55.5 * facing, -60.0)
+		sprite.scale = Vector2(85.0 / IDLE_REGION.size.x * facing, 60.0 / IDLE_REGION.size.y)
+		sprite.position = Vector2(-48.0 * facing, -60.0)
 	else:
 		sprite.texture = frames[frame]
 		sprite.scale = Vector2(facing, 1.0) * MOTION_SCALE

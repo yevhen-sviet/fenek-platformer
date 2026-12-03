@@ -3,6 +3,7 @@ extends Node2D
 const Fennec = preload("res://fennec.gd")
 const Controls = preload("res://game_input.gd")
 const OwlShop = preload("res://owl_shop.gd")
+const WoodlandDepth = preload("res://woodland_depth.gd")
 const BASIN_PATH := "res://basin.tscn"
 const SAVE_PATH := "user://owl-room.cfg"
 const SPAWN := Vector2(85, 456)
@@ -36,7 +37,7 @@ var fennec: Fennec
 var camera: Camera2D
 var backdrop: Sprite2D
 var middle: Node2D
-var foreground: Node2D
+var depth: WoodlandDepth
 var owl: OwlShop
 var motes: Array[Sprite2D] = []
 var fog_ribbon: Sprite2D
@@ -131,6 +132,10 @@ func _polygon(parent: Node, points: PackedVector2Array, color: Color) -> Polygon
 func _build_layers() -> void:
 	backdrop = _image(self, _art("twilight-forest"), Rect2(-90, -34, 1910, 614))
 	backdrop.z_index = -20
+	backdrop.modulate = Color("#d0dce0")
+	depth = WoodlandDepth.new()
+	add_child(depth)
+	depth.build(false, EAST_END)
 	middle = Node2D.new()
 	middle.z_index = -10
 	add_child(middle)
@@ -148,6 +153,7 @@ func _build_layers() -> void:
 	var tree_size := Vector2(530, 530) * tree.get_size() / maxf(tree.get_width(), tree.get_height())
 	var oak := _image(self, tree, Rect2(Vector2(SHOP.x - tree_size.x * 0.56, 461 - tree_size.y), tree_size))
 	oak.z_index = -2
+	oak.modulate = Color("#c7bcb4")
 	owl = OwlShop.new()
 	owl.position = Vector2(SHOP.x - 38, 400)
 	owl.z_index = -1
@@ -165,17 +171,6 @@ func _build_layers() -> void:
 		var mote := _image(middle, cool, Rect2(Vector2.ZERO, Vector2(9, 9)))
 		mote.material = additive
 		motes.append(mote)
-
-	foreground = Node2D.new()
-	foreground.z_index = 5
-	add_child(foreground)
-	var ferns := _art("fern-framing")
-	_image(foreground, ferns, Rect2(-118, 379, 265, 171))
-	_image(foreground, ferns, Rect2(248, 483, 283, 77)).flip_h = true
-	_image(foreground, ferns, Rect2(653, 455, 262, 106))
-	_image(foreground, ferns, Rect2(1038, 449, 237, 111)).flip_h = true
-	_image(foreground, ferns, Rect2(1510, 403, 251, 157))
-	_image(foreground, ferns, Rect2(2330, 437, 315, 124)).flip_h = true
 
 func _radial_glow(color: Color) -> GradientTexture2D:
 	var gradient := Gradient.new()
@@ -198,12 +193,12 @@ func _build_ledge(rect: Rect2, texture: Texture2D) -> void:
 		for index in 4:
 			var start := rect.position.x + tile_width * index - 7.0
 			var ground := _image(self, texture, Rect2(start, rect.position.y - 5.0, tile_width + 14.0, rect.size.y))
-			ground.modulate = Color("#c4ab90")
+			ground.modulate = Color("#b0a290")
 			ground.flip_h = index % 2 == 1
 	else:
 		var branch := _image(self, texture, Rect2(rect.position.x, rect.position.y - 12.0, rect.size.x, 48))
 		branch.flip_h = int(rect.position.x) % 4 == 2
-		branch.modulate = Color("#debf91")
+		branch.modulate = Color("#c8b28e")
 	var body := StaticBody2D.new()
 	var shape := RectangleShape2D.new()
 	shape.size = rect.size
@@ -347,10 +342,10 @@ func _process(delta: float) -> void:
 	camera.position.x = last_camera_x
 	backdrop.position.x = 680.0 + (last_camera_x - 480.0) * 0.60
 	middle.position.x = (last_camera_x - 480.0) * 0.43
-	foreground.position.x = -(last_camera_x - 480.0) * 0.14
+	depth.follow(last_camera_x, time)
 	fog_ribbon.position.y = 315.0 + sin(time * 0.54) * 19.0
 	hero_light.position = fennec.position + Vector2(0, -26)
-	hero_light.modulate.a = 0.23 + clampf((absf(fennec.velocity.x) - 255.0) / 435.0, 0.0, 1.0) * 0.38
+	hero_light.modulate.a = 0.18 + clampf((absf(fennec.velocity.x) - 255.0) / 435.0, 0.0, 1.0) * 0.26
 	owl.follow_fennec(fennec.position, SHOP, delta)
 	for index in motes.size():
 		var phase := index * 2.399
