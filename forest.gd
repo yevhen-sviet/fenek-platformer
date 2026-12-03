@@ -25,7 +25,10 @@ var camera: Camera2D
 var backdrop: Sprite2D
 var middle: Node2D
 var foreground: Node2D
-var lantern: Sprite2D
+var lanterns: Array[Sprite2D] = []
+var motes: Array[Sprite2D] = []
+var fog_ribbon: Sprite2D
+var hero_light: Sprite2D
 var found: Array[int] = []
 var tokens: Array[Polygon2D] = []
 var wallet := 0
@@ -53,8 +56,9 @@ func _ready() -> void:
 	_build_layers()
 
 	var platform_texture := _art("platform")
+	var branch_texture := _art("canopy-branch")
 	for rect in ledges:
-		_build_ledge(rect, platform_texture)
+		_build_ledge(rect, platform_texture if rect.size.x > 300 else branch_texture)
 	_build_rescue()
 	for index in finds.size():
 		var marker := _polygon(self, [
@@ -113,7 +117,7 @@ func _polygon(parent: Node, points: PackedVector2Array, color: Color) -> Polygon
 	return polygon
 
 func _build_layers() -> void:
-	backdrop = _image(self, _art("distance"), Rect2(0, -18, 1320, 576))
+	backdrop = _image(self, _art("twilight-forest"), Rect2(-90, -34, 1500, 614))
 	backdrop.z_index = -20
 	middle = Node2D.new()
 	middle.z_index = -10
@@ -121,19 +125,50 @@ func _build_layers() -> void:
 	var mist_ramp := Gradient.new()
 	mist_ramp.offsets = PackedFloat32Array([0.0, 0.5, 1.0])
 	mist_ramp.colors = PackedColorArray([Color(0.68, 0.82, 0.75, 0.0),
-		Color(0.68, 0.82, 0.75, 0.23), Color(0.68, 0.82, 0.75, 0.0)])
+		Color(0.47, 0.77, 0.70, 0.16), Color(0.68, 0.82, 0.75, 0.0)])
 	var mist := GradientTexture2D.new()
 	mist.width = 512
 	mist.height = 128
 	mist.gradient = mist_ramp
 	mist.fill_to = Vector2(0, 1)
-	_image(middle, mist, Rect2(-20, 210, 1650, 216))
+	fog_ribbon = _image(middle, mist, Rect2(-100, 240, 1810, 155))
 	var tree := _art("oak")
 	var tree_size := Vector2(455, 455) * tree.get_size() / maxf(tree.get_width(), tree.get_height())
 	var oak := _image(self, tree, Rect2(Vector2(SHOP.x - tree_size.x * 0.56, 461 - tree_size.y), tree_size))
 	oak.z_index = -2
+	oak.modulate = Color("#d3af94")
+	var amber := _radial_glow(Color(1.0, 0.61, 0.20, 0.46))
+	var additive := CanvasItemMaterial.new()
+	additive.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	for anchor in [Vector2(289, 321), Vector2(473, 321)]:
+		var lantern := _image(self, amber, Rect2(anchor - Vector2(63, 63), Vector2(126, 126)))
+		lantern.z_index = -1
+		lantern.material = additive
+		lanterns.append(lantern)
+	hero_light = _image(self, amber, Rect2(Vector2.ZERO, Vector2(120, 94)))
+	hero_light.z_index = -1
+	hero_light.material = additive
+	hero_light.modulate.a = 0.23
+
+	var cool := _radial_glow(Color(0.65, 0.91, 0.72, 0.49))
+	for index in 30:
+		var mote := _image(middle, cool, Rect2(Vector2.ZERO, Vector2(9, 9)))
+		mote.material = additive
+		motes.append(mote)
+
+	foreground = Node2D.new()
+	foreground.z_index = 5
+	add_child(foreground)
+	var ferns := _art("fern-framing")
+	_image(foreground, ferns, Rect2(-118, 379, 265, 171))
+	_image(foreground, ferns, Rect2(248, 483, 283, 77)).flip_h = true
+	_image(foreground, ferns, Rect2(653, 455, 262, 106))
+	_image(foreground, ferns, Rect2(1038, 449, 237, 111)).flip_h = true
+	_image(foreground, ferns, Rect2(1510, 403, 251, 157))
+
+func _radial_glow(color: Color) -> GradientTexture2D:
 	var gradient := Gradient.new()
-	gradient.colors = PackedColorArray([Color(1.0, 0.67, 0.25, 0.27), Color(1.0, 0.62, 0.20, 0.0)])
+	gradient.colors = PackedColorArray([color, Color(color, 0.0)])
 	var glow := GradientTexture2D.new()
 	glow.width = 160
 	glow.height = 160
@@ -141,27 +176,23 @@ func _build_layers() -> void:
 	glow.fill = GradientTexture2D.FILL_RADIAL
 	glow.fill_from = Vector2(0.5, 0.5)
 	glow.fill_to = Vector2(0.5, 0.0)
-	lantern = _image(self, glow, Rect2(SHOP.x - 115, 264, 220, 220))
-	lantern.z_index = -1
-	foreground = Node2D.new()
-	foreground.z_index = 5
-	add_child(foreground)
-	for index in 20:
-		var left := 82.0 * index
-		var tip := 517.0 + 24.0 * sin(index * 4.1)
-		_polygon(foreground, [Vector2(left - 25, 570), Vector2(left - 31, tip),
-			Vector2(left + 6, tip + 23), Vector2(left + 36, 570)], Color("#1b211a"))
+	return glow
 
 func _build_ledge(rect: Rect2, texture: Texture2D) -> void:
 	if rect.size.x > 300:
 		_polygon(self, [Vector2(rect.position.x, rect.position.y + 32),
 			Vector2(rect.end.x - 12, rect.position.y + 32),
-			Vector2(rect.end.x - 55, 574), Vector2(rect.position.x, 574)], Color("#3d2c20"))
-	var start := rect.position.x
-	while start < rect.end.x:
-		var extent := minf(270.0, rect.end.x - start)
-		_image(self, texture, Rect2(start, rect.position.y - 5, extent, rect.size.y))
-		start += extent
+			Vector2(rect.end.x - 55, 574), Vector2(rect.position.x, 574)], Color("#211d24"))
+		var tile_width := rect.size.x / 4.0
+		for index in 4:
+			var start := rect.position.x + tile_width * index - 7.0
+			var ground := _image(self, texture, Rect2(start, rect.position.y - 5.0, tile_width + 14.0, rect.size.y))
+			ground.modulate = Color("#c4ab90")
+			ground.flip_h = index % 2 == 1
+	else:
+		var branch := _image(self, texture, Rect2(rect.position.x, rect.position.y - 12.0, rect.size.x, 48))
+		branch.flip_h = int(rect.position.x) % 4 == 2
+		branch.modulate = Color("#debf91")
 	var body := StaticBody2D.new()
 	var shape := RectangleShape2D.new()
 	shape.size = rect.size
@@ -250,10 +281,18 @@ func _process(delta: float) -> void:
 		camera_target = lerpf(camera_target, TRAIL_MARKER.x, 0.64)
 	last_camera_x = lerpf(last_camera_x, clampf(camera_target, 480.0, 1100.0), minf(delta * 6.0, 1.0))
 	camera.position.x = last_camera_x
-	backdrop.position.x = 660.0 + (last_camera_x - 480.0) * 0.69
+	backdrop.position.x = 660.0 + (last_camera_x - 480.0) * 0.60
 	middle.position.x = (last_camera_x - 480.0) * 0.43
 	foreground.position.x = -(last_camera_x - 480.0) * 0.14
-	lantern.modulate.a = 0.87 + sin(time * 2.9) * 0.09 + sin(time * 6.1) * 0.04
+	fog_ribbon.position.y = 315.0 + sin(time * 0.54) * 19.0
+	hero_light.position = fennec.position + Vector2(0, -26)
+	for index in lanterns.size():
+		lanterns[index].modulate.a = 0.85 + sin(time * 3.1 + index) * 0.10
+	for index in motes.size():
+		var phase := index * 2.399
+		motes[index].position = Vector2(fposmod(index * 151.7 + time * 8.0, 1450.0),
+			44.0 + fposmod(index * 73.1, 396.0) + sin(time * 0.8 + phase) * 20.0)
+		motes[index].modulate.a = 0.29 + sin(time * 1.6 + phase) * 0.19
 
 	for index in tokens.size():
 		var token := tokens[index]
