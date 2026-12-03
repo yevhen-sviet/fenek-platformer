@@ -58,8 +58,6 @@ func _ready() -> void:
 	add_child(fennec)
 	fennec.respawn(SPAWN)
 	fennec.jump_limit = 2 if learned else 1
-	var hero := _art("fennec")
-	fennec.sprite = _image(fennec, hero, Rect2(-55.5, -60, 83, 60))
 	camera = Camera2D.new()
 	add_child(camera)
 	camera.position = Vector2(480, 270)

@@ -6,13 +6,36 @@ const GRAVITY := 1120.0
 const JUMP_SPEED := 425.0
 const BUFFER_TIME := 0.12
 const COYOTE_TIME := 0.095
+const LAND_TIME := 0.095
+const MOTION_SCALE := 0.175
+const IDLE_TEXTURE = preload("res://art/fennec.png")
+const MOTION_TEXTURE = preload("res://art/fennec-motion.png")
+
+# Each motion frame has an atlas region and a pivot measured from that region.
+const FRAME_REGIONS := [
+	Rect2(12, 95, 490, 303), Rect2(535, 125, 432, 277), Rect2(1025, 113, 488, 311),
+	Rect2(39, 525, 427, 420), Rect2(544, 580, 417, 290), Rect2(1026, 659, 480, 263)
+]
+const FRAME_PIVOTS := [
+	Vector2(280, 294), Vector2(253, 268), Vector2(274, 302),
+	Vector2(230, 418), Vector2(241, 286), Vector2(261, 255)
+]
+const STRIDE := [0, 1, 2, 1]
+const RISE_FRAME := 3
+const FALL_FRAME := 4
+const LAND_FRAME := 5
+const IDLE_POSE := -1
 
 var jump_limit := 1
 var jumps_used := 0
 var facing := 1.0
 var jump_buffer := 0.0
 var coyote := 0.0
-var motion_time := 0.0
+var stride_phase := 0.0
+var landing_time := 0.0
+var pose := IDLE_POSE
+var idle: AtlasTexture
+var frames: Array[AtlasTexture] = []
 var sprite: Sprite2D
 
 func _ready() -> void:
@@ -23,6 +46,13 @@ func _ready() -> void:
 	body_shape.position = Vector2(0, -16)
 	add_child(body_shape)
 	floor_snap_length = 1.0
+	idle = _atlas(IDLE_TEXTURE, Rect2(330, 40, 1110, 800))
+	for region in FRAME_REGIONS:
+		frames.append(_atlas(MOTION_TEXTURE, region))
+	sprite = Sprite2D.new()
+	sprite.centered = false
+	add_child(sprite)
+	_draw_pose(IDLE_POSE)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("jump") and not event.is_echo():
@@ -31,6 +61,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		velocity.y = -200.0
 
 func _physics_process(delta: float) -> void:
+	var was_grounded := is_on_floor()
 	var direction := Input.get_axis("move_left", "move_right")
 	if not is_zero_approx(direction):
 		facing = signf(direction)
@@ -51,15 +82,42 @@ func _physics_process(delta: float) -> void:
 			jump_buffer = 0.0
 	jump_buffer = maxf(jump_buffer - delta, 0.0)
 	velocity.y += GRAVITY * delta
+	var impact_speed := velocity.y
 	move_and_slide()
 
-	motion_time += delta
-	if sprite != null:
-		var moving := is_on_floor() and absf(velocity.x) > 30.0
-		var bob := absf(sin(motion_time * 21.0)) * 2.0 if moving else 0.0
-		sprite.scale.x = absf(sprite.scale.x) * facing
-		sprite.position = Vector2(-14.0 * facing, -30.0 - bob)
-		sprite.rotation = clampf(velocity.y / 3500.0, -0.13, 0.13) * facing if not is_on_floor() else 0.0
+	landing_time = maxf(landing_time - delta, 0.0)
+	if is_on_floor() and not was_grounded and impact_speed > 110.0:
+		landing_time = LAND_TIME
+	if not is_on_floor():
+		landing_time = 0.0
+		stride_phase = 0.0
+		_draw_pose(RISE_FRAME if velocity.y < 0.0 else FALL_FRAME)
+	elif landing_time > 0.0:
+		_draw_pose(LAND_FRAME)
+	elif absf(velocity.x) > 30.0:
+		stride_phase = fposmod(stride_phase + absf(velocity.x) * delta / 24.0, STRIDE.size())
+		_draw_pose(STRIDE[int(stride_phase)])
+	else:
+		stride_phase = 0.0
+		_draw_pose(IDLE_POSE)
+
+func _atlas(texture: Texture2D, region: Rect2) -> AtlasTexture:
+	var frame := AtlasTexture.new()
+	frame.atlas = texture
+	frame.region = region
+	frame.filter_clip = true
+	return frame
+
+func _draw_pose(frame: int) -> void:
+	pose = frame
+	if frame == IDLE_POSE:
+		sprite.texture = idle
+		sprite.scale = Vector2(83.0 / 1110.0 * facing, 60.0 / 800.0)
+		sprite.position = Vector2(-55.5 * facing, -60.0)
+	else:
+		sprite.texture = frames[frame]
+		sprite.scale = Vector2(facing, 1.0) * MOTION_SCALE
+		sprite.position = -FRAME_PIVOTS[frame] * sprite.scale
 
 func respawn(at: Vector2) -> void:
 	position = at
@@ -67,3 +125,6 @@ func respawn(at: Vector2) -> void:
 	jumps_used = 0
 	jump_buffer = 0.0
 	coyote = 0.0
+	stride_phase = 0.0
+	landing_time = 0.0
+	_draw_pose(IDLE_POSE)
