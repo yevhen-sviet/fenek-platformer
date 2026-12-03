@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="uk">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Фенек — ігровий прототип</title>
+<style>
+*{box-sizing:border-box} body{margin:0;background:#141f1b;color:#f6ead5;font:16px system-ui;min-height:100vh;display:grid;place-items:center}
+main{width:min(100% - 32px,1120px);padding:24px 0} h1{font-size:clamp(25px,4vw,48px);margin:0 0 12px;font-family:Georgia,serif;font-weight:normal}
+.stage{position:relative} canvas{display:block;width:100%;border:1px solid #536353;border-radius:12px;background:#334637}
+.hud{position:absolute;top:16px;left:16px;padding:8px 13px;border-radius:8px;background:#171e19e8}
+#shop{position:absolute;top:56px;left:16px;display:grid;gap:6px;max-width:calc(100% - 32px);padding:10px;background:#171e19f5;border:1px solid #756849;border-radius:8px}
+#shop[hidden]{display:none} button{font:inherit;text-align:left;background:#3e4935;color:#fff0dd;border:1px solid #7e8965;border-radius:5px;padding:5px 8px;cursor:pointer} button:disabled{opacity:.55;cursor:default}
+#notice{min-height:3em;margin:12px 0 0;color:#fae3b2} .keys{color:#c3ccb9;margin:6px 0}
+</style>
+<main>
+<h1>Фенек · Узлісся</h1>
+<div class="stage">
+<canvas id="scene" width="960" height="540" aria-label="Ігрова сцена"></canvas>
+<div class="hud" id="hud"></div>
+<div id="shop" role="group" aria-label="Навички сови" hidden></div>
+</div>
+<p id="notice" role="status"></p>
+<p class="keys">Рух A / D або ← / → · Стрибок Пробіл · Взаємодія E · Розгін Shift · Повернутися на старт R</p>
+</main>
+<script>
+'use strict';
+const canvas = document.querySelector('#scene');
+const ctx = canvas.getContext('2d');
+const hud = document.querySelector('#hud');
+const notice = document.querySelector('#notice');
+const shop = document.querySelector('#shop');
+const heroArt = new Image();
+heroArt.src = 'fennec-idle.png';
+const width = canvas.width;
+const height = canvas.height;
+const worldWidth = 2540;
+const shopX = 404;
+const skills = [
+  {id: 'doubleJump', label: 'Подвійний стрибок', price: 3},
+  {id: 'tripleJump', label: 'Потрійний стрибок', price: 2, requires: 'doubleJump'},
+  {id: 'sprint', label: 'Надшвидкість · Shift', price: 2, requires: 'doubleJump'}
+];
+const saveKey = 'fennec-prototype-v2';
+const platforms = [
+  {x: 0, y: 460, w: 1080},
+  {x: 515, y: 387, w: 126},
+  {x: 655, y: 320, w: 115},
+  {x: 795, y: 179, w: 130},
+  {x: 956, y: 251, w: 102},
+  {x: 1108, y: 340, w: 128},
+  {x: 1250, y: 412, w: 280},
+  {x: 1390, y: 218, w: 120},
+  {x: 2260, y: 412, w: 280}
+];
+const coins = [{x: 182, y: 437}, {x: 566, y: 359}, {x: 697, y: 292}];
+const player = {x: 80, y: 460, vx: 0, vy: 0, facing: 1, grounded: true, used: 0, grace: 0};
+const held = new Set();
+const state = {money: 0, doubleJump: false, tripleJump: false, sprint: false,
+  rescued: false, collected: [], summit: false, farBank: false};
+try {
+  const saved = JSON.parse(localStorage.getItem(saveKey));
+  if (saved && Array.isArray(saved.collected) && Number.isInteger(saved.money) && saved.money >= 0) {
+    for (const key of Object.keys(state)) {
+      if (typeof saved[key] === typeof state[key]) state[key] = saved[key];
+    }
+    coins.forEach((coin, index) => { coin.taken = state.collected.includes(index); });
+  }
+} catch {
+  // The game can still run when browser storage is unavailable.
+}
+let storageAvailable = true;
+function save() {
+  try {
+    localStorage.setItem(saveKey, JSON.stringify(state));
+  } catch {
+    storageAvailable = false;
+  }
+}
+let jumpBuffer = 0;
+let message = state.rescued ? 'Сестра вказала на схід. За кронами є висока полиця й широкий яр.'
+  : 'Знайди дупло сови і піднімися до клітки в кронах.';
+let camera = 0;
+let clock = 0;
+
+const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+function resetPosition() {
+  Object.assign(player, {x: 80, y: 460, vx: 0, vy: 0, facing: 1, grounded: true, used: 0, grace: 0});
+  jumpBuffer = 0;
+}
+function near(x, y, radius = 52) {
+  return Math.abs(player.x - x) < radius && Math.abs(player.y - y) < 40;
+}
+function buy(skill) {
+  if (!near(shopX, 460) || !canBuy(skill)) return;
+  state.money -= skill.price;
+  state[skill.id] = true;
+  save();
+  showShop();
+  message = skill.id === 'sprint' ? 'Затисни Shift на землі, набери швидкість і стрибай з розбігу.'
+    : 'Натискай Пробіл повторно в повітрі, щоб використати додаткові стрибки.';
+}
+function canBuy(skill) {
+  return !state[skill.id] && (!skill.requires || state[skill.requires]) && state.money >= skill.price;
+}
+function showShop() {
+  shop.hidden = false;
+  shop.replaceChildren();
+  for (const skill of skills) {
+    const button = document.createElement('button');
+    const detail = state[skill.id] ? 'вивчено' : skill.requires && !state[skill.requires]
+      ? 'потрібен подвійний стрибок' : skill.price + ' зн.';
+    button.textContent = skill.label + ' · ' + detail;
+    button.disabled = !canBuy(skill);
+    button.addEventListener('click', () => buy(skill));
+    shop.append(button);
+  }
+}
+function interact() {
+  if (near(shopX, 460)) {
+    if (shop.hidden) showShop();
+    else shop.hidden = true;
+  } else if (!state.rescued && near(863, 179)) {
+    state.rescued = true;
+    state.money += 4;
+    save();
+    message = 'Сестру врятовано. Вона показує на схід. Чотирьох знахідок вистачить на обидві нові навички.';
+  }
+}
+function step(dt) {
+  clock += dt;
+  const direction = Number(held.has('KeyD') || held.has('ArrowRight')) -
+    Number(held.has('KeyA') || held.has('ArrowLeft'));
+  if (direction) player.facing = direction;
+  const sprinting = state.sprint && (held.has('ShiftLeft') || held.has('ShiftRight'));
+  const target = direction * (sprinting && player.grounded ? 690 : 255);
+  const carryingMomentum = !player.grounded && Math.abs(player.vx) > 255 &&
+    (direction === 0 || direction === Math.sign(player.vx));
+  if (!carryingMomentum) player.vx += clamp(target - player.vx, -2000 * dt, 2000 * dt);
+  player.grace = player.grounded ? 0.095 : Math.max(0, player.grace - dt);
+  jumpBuffer = Math.max(0, jumpBuffer - dt);
+  if (jumpBuffer > 0) {
+    const groundJump = player.grounded || (player.grace > 0 && player.used === 0);
+    const jumpLimit = state.tripleJump ? 3 : state.doubleJump ? 2 : 1;
+    const jumpsUsed = Math.max(1, player.used);
+    if (groundJump || jumpsUsed < jumpLimit) {
+      player.used = groundJump ? 1 : jumpsUsed + 1;
+      player.vy = -425;
+      player.grace = jumpBuffer = 0;
+      player.grounded = false;
+    }
+  }
+  const previousY = player.y;
+  player.vy += 1120 * dt;
+  player.x = clamp(player.x + player.vx * dt, 18, worldWidth - 18);
+  player.y += player.vy * dt;
+  player.grounded = false;
+  if (player.vy >= 0) {
+    const landed = platforms.filter(p => previousY <= p.y && player.y >= p.y &&
+      player.x + 10 > p.x && player.x - 10 < p.x + p.w).sort((a,b) => a.y - b.y)[0];
+    if (landed) {
+      player.y = landed.y;
+      player.vy = 0;
+      player.used = 0;
+      player.grounded = true;
+    }
+  }
+  if (player.y > height + 80) resetPosition();
+  coins.forEach((coin, index) => {
+    if (!coin.taken && Math.hypot(player.x - coin.x, player.y - 16 - coin.y) < 26) {
+      coin.taken = true;
+      state.money++;
+      state.collected.push(index);
+      save();
+    }
+  });
+  if (player.grounded && player.y === 218 && !state.summit) {
+    state.summit = true;
+    message = 'Високу полицю відкрито. Для яру набери швидкість унизу й зроби ще один стрибок у повітрі.';
+    save();
+  }
+  if (player.grounded && player.x > 2260 && !state.farBank) {
+    state.farBank = true;
+    message = 'Ти перетнув яр. За цим берегом починатиметься затоплена балка.';
+    save();
+  }
+  if (!near(shopX,460)) shop.hidden = true;
+  camera += (clamp(player.x - width * 0.46, 0, worldWidth - width) - camera) * Math.min(1, dt * 7);
+}
+
+function ellipse(x, y, rx, ry, color, angle = 0) {
+  ctx.fillStyle = color;
+  ctx.beginPath(); ctx.ellipse(x,y,rx,ry,angle,0,Math.PI * 2); ctx.fill();
+}
+function polygon(color, points) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  points.forEach(([x,y], i) => i ? ctx.lineTo(x,y) : ctx.moveTo(x,y));
+  ctx.closePath(); ctx.fill();
+}
+function fox(x, y, facing, moving = false, pointing = false) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(facing, 1);
+  const stride = moving ? Math.sin(clock * 24) * 5 : 0;
+  ctx.shadowColor = '#ff934e'; ctx.shadowBlur = 12;
+  ellipse(-22,-15,21,9,'#d96621',0.35);
+  ellipse(-34,-20,9,7,'#f8e6cf',0.5);
+  ellipse(-4,-13,20,11,'#eb7027');
+  polygon('#e49345', [[2,-24],[-3,-51],[13,-44],[16,-26]]);
+  polygon('#ff9b48', [[14,-27],[19,-48],[29,-49],[25,-23]]);
+  polygon('#ffc19b', [[18,-29],[22,-44],[26,-46],[23,-28]]);
+  ellipse(14,-19,8,11,'#fff0dd',0.15);
+  ellipse(18,-27,13,9,'#f68028',pointing ? -0.22 : 0);
+  ctx.shadowBlur = 0;
+  ellipse(29,pointing ? -28 : -24,4,3,'#30241d');
+  ellipse(21,-30,2,2.4,'#291c13');
+  ellipse(-12 + stride,-4,4,4,'#8e4224');
+  ellipse(11 - stride,pointing ? -8 : -4,4,4,'#a94e25');
+  ctx.restore();
+}
+function drawHero() {
+  if (!heroArt.complete || !heroArt.naturalWidth) {
+    fox(player.x,player.y,player.facing,player.grounded && Math.abs(player.vx)>30);
+    return;
+  }
+  const stride = player.grounded && Math.abs(player.vx) > 30 ? Math.abs(Math.sin(clock * 21)) * 2 : 0;
+  ctx.save();
+  ctx.translate(player.x, player.y - stride);
+  ctx.scale(player.facing, 1);
+  if (!player.grounded) ctx.rotate(clamp(player.vy / 3500, -0.13, 0.13));
+  ctx.imageSmoothingQuality = 'high';
+  ctx.shadowColor = '#ff934e88';
+  ctx.shadowBlur = 7;
+  // Use the painted bounds to align the paws with the collision origin.
+  ctx.drawImage(heroArt, 330, 40, 1110, 800, -56, -60, 83, 60);
+  ctx.restore();
+}
+
+function draw() {
+  const sky = ctx.createLinearGradient(0,0,0,height);
+  sky.addColorStop(0,'#1c332d'); sky.addColorStop(1,'#737456');
+  ctx.fillStyle = sky; ctx.fillRect(0,0,width,height);
+  ellipse(720-camera*0.1,100,92,92,'#93916a');
+  for (let layer = 0; layer < 3; layer++) {
+    for (let i = -1; i < 13; i++) {
+      const x = i * (132 + layer * 14) - camera * (0.18 + layer * 0.19);
+      const top = 80 + (Math.sin(i * 5 + layer) + 1) * 65 - layer * 17;
+      const color = ['#566951','#425743','#314636'][layer];
+      polygon(color,[[x-14,520],[x-3,top],[x+11,top],[x+25,520]]);
+      ellipse(x,top,70-layer*4,45,color);
+    }
+  }
+  ctx.save(); ctx.translate(-camera,0);
+  ctx.fillStyle = '#533c2a';
+  ctx.fillRect(shopX-38,110,76,350);
+  ellipse(shopX,409,30,39,'#9b6c42');
+  ellipse(shopX,409,23,33,'#281f1b');
+  ellipse(shopX,411,15,16,'#956f50');
+  ellipse(shopX-6,408,6,6,'#ffe196');
+  ellipse(shopX+6,408,6,6,'#ffe196');
+  ellipse(shopX-6,408,2,3,'#261e1b');
+  ellipse(shopX+6,408,2,3,'#261e1b');
+  for (const p of platforms) {
+    ctx.fillStyle = '#382c24'; ctx.fillRect(p.x,p.y,p.w,p.y === 460 ? 100 : 13);
+    ctx.fillStyle = '#a4a770'; ctx.fillRect(p.x,p.y,p.w,4);
+  }
+  polygon('#eac378', [[1468,390],[1492,390],[1492,384],[1508,394],[1492,404],[1492,398],[1468,398]]);
+  polygon('#eac378', [[1438,206],[1438,193],[1432,193],[1442,181],[1452,193],[1446,193],[1446,206]]);
+  ellipse(2290,384,4,10,'#ffe0a0');
+  for (const coin of coins) {
+    if (!coin.taken) ellipse(coin.x,coin.y + Math.sin(clock*4 + coin.x)*3,5,8,'#ffe08a');
+  }
+  if (!state.rescued) {
+    fox(861,179,1);
+    ctx.strokeStyle = '#dbc298'; ctx.lineWidth = 3; ctx.strokeRect(827,124,71,55);
+    for (let x = 839; x < 898; x += 12) {
+      ctx.beginPath(); ctx.moveTo(x,124); ctx.lineTo(x,179); ctx.stroke();
+    }
+  } else {
+    fox(866,179,1,false,true);
+  }
+  drawHero();
+  ctx.restore();
+  const hudText = 'Знахідки ' + state.money + ' · Стрибок ' +
+    (state.tripleJump ? '×3' : state.doubleJump ? '×2' : '×1') +
+    (state.sprint ? ' · Розгін Shift' : '');
+  if (hud.textContent !== hudText) hud.textContent = hudText;
+  const hint = near(shopX,460) ? 'E · Дупло сови'
+    : near(863,179) && !state.rescued ? 'E · Відкрити клітку' : '';
+  const status = [hint, message, storageAvailable ? '' : 'Збереження недоступне в цьому браузері.']
+    .filter(Boolean).join(' · ');
+  if (notice.textContent !== status) notice.textContent = status;
+}
+const controls = new Set(['KeyA','KeyD','ArrowLeft','ArrowRight','Space','KeyE','KeyR','ShiftLeft','ShiftRight']);
+window.addEventListener('keydown', event => {
+  if (!controls.has(event.code)) return;
+  if (event.code === 'Space' && event.target instanceof HTMLButtonElement) return;
+  event.preventDefault();
+  held.add(event.code);
+  if (event.repeat) return;
+  if (event.code === 'Space') jumpBuffer = 0.12;
+  if (event.code === 'KeyE') interact();
+  if (event.code === 'KeyR') resetPosition();
+});
+window.addEventListener('keyup', event => {
+  held.delete(event.code);
+  if (event.code === 'Space' && player.vy < -200) player.vy = -200;
+});
+window.addEventListener('blur', () => { held.clear(); jumpBuffer = 0; });
+document.addEventListener('visibilitychange', () => { held.clear(); jumpBuffer = 0; });
+let last;
+let accumulated = 0;
+const fixedStep = 1 / 120;
+function frame(time) {
+  if (last !== undefined) accumulated += Math.min((time-last)/1000,0.05);
+  last = time;
+  while (accumulated >= fixedStep) {
+    step(fixedStep);
+    accumulated -= fixedStep;
+  }
+  draw();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</html>
+

@@ -1,0 +1,18 @@
+config_version=5
+
+[application]
+config/name="Фенек — Дупло сови"
+run/main_scene="res://forest.tscn"
+
+[display]
+window/size/viewport_width=960
+window/size/viewport_height=540
+window/stretch/mode="canvas_items"
+
+[physics]
+common/physics_ticks_per_second=120
+
+[rendering]
+renderer/rendering_method="gl_compatibility"
+textures/default_filters/use_nearest_mipmap_filter=false
+environment/defaults/default_clear_color=Color(0.13, 0.21, 0.18, 1)
