@@ -48,7 +48,7 @@ func _ready() -> void:
 	body_shape.shape = shape
 	body_shape.position = Vector2(0, -16)
 	add_child(body_shape)
-	floor_snap_length = 1.0
+	floor_snap_length = 6.0
 	idle = _atlas(IDLE_TEXTURE, IDLE_REGION)
 	for region in FRAME_REGIONS:
 		frames.append(_atlas(MOTION_TEXTURE, region))

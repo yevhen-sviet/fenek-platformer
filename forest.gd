@@ -4,6 +4,7 @@ const Fennec = preload("res://fennec.gd")
 const Controls = preload("res://game_input.gd")
 const OwlShop = preload("res://owl_shop.gd")
 const WoodlandDepth = preload("res://woodland_depth.gd")
+const WoodlandGround = preload("res://woodland_ground.gd")
 const BASIN_PATH := "res://basin.tscn"
 const SAVE_PATH := "user://owl-room.cfg"
 const SPAWN := Vector2(85, 456)
@@ -23,12 +24,30 @@ const BASIN_ENTRY := Vector2(2530, 452)
 const SHOP_SKILLS := ["Подвійний стрибок", "Потрійний стрибок", "Надшвидкість"]
 
 @export var ledges: Array[Rect2] = [
-	Rect2(0, 456, 1120, 78), Rect2(500, 385, 126, 28),
+	Rect2(500, 385, 126, 28),
 	Rect2(642, 317, 117, 28), Rect2(792, 176, 134, 28),
 	Rect2(952, 258, 124, 28), Rect2(1155, 394, 188, 42),
-	Rect2(1390, 452, 320, 60), Rect2(1475, 253, 120, 26),
-	Rect2(2310, 452, 300, 70)
+	Rect2(1475, 253, 120, 26)
 ]
+@export var branches_grow_left := PackedInt32Array([0, 2])
+@export var grove_skyline := PackedVector2Array([
+	Vector2(0, 442), Vector2(49, 447), Vector2(72, 456), Vector2(109, 456),
+	Vector2(150, 446), Vector2(184, 448), Vector2(210, 452), Vector2(247, 469),
+	Vector2(283, 483), Vector2(319, 478), Vector2(349, 463), Vector2(376, 456),
+	Vector2(495, 456), Vector2(527, 448), Vector2(568, 428), Vector2(609, 421),
+	Vector2(649, 429), Vector2(695, 444), Vector2(731, 437), Vector2(779, 421),
+	Vector2(826, 416), Vector2(867, 426), Vector2(914, 450), Vector2(960, 450),
+	Vector2(1002, 437), Vector2(1039, 442), Vector2(1084, 455), Vector2(1120, 465)
+])
+@export var runup_skyline := PackedVector2Array([
+	Vector2(1390, 470), Vector2(1410, 461), Vector2(1430, 452), Vector2(1547, 452),
+	Vector2(1590, 461), Vector2(1623, 459), Vector2(1653, 452), Vector2(1710, 452)
+])
+@export var eastern_skyline := PackedVector2Array([
+	Vector2(2310, 452), Vector2(2402, 452), Vector2(2428, 448), Vector2(2460, 440),
+	Vector2(2485, 443), Vector2(2511, 452), Vector2(2553, 452), Vector2(2582, 442),
+	Vector2(2610, 435)
+])
 @export var finds: PackedVector2Array = [
 	Vector2(193, 434), Vector2(556, 358), Vector2(698, 289)
 ]
@@ -70,10 +89,13 @@ func _ready() -> void:
 	_load_progress()
 	_build_layers()
 
-	var platform_texture := _art("platform")
 	var branch_texture := _art("canopy-branch")
-	for rect in ledges:
-		_build_ledge(rect, platform_texture if rect.size.x > 300 else branch_texture)
+	_build_canopy_supports()
+	WoodlandGround.build(self, grove_skyline, Color("#b5a893"))
+	WoodlandGround.build(self, runup_skyline, Color("#aea58e"))
+	WoodlandGround.build(self, eastern_skyline, Color("#afa990"))
+	for index in ledges.size():
+		_build_ledge(ledges[index], branch_texture, index in branches_grow_left)
 	_build_rescue()
 	_build_eastern_markers()
 	for index in finds.size():
@@ -110,7 +132,7 @@ func _art(name: String) -> Texture2D:
 	var image := texture.get_image()
 	var atlas := AtlasTexture.new()
 	atlas.atlas = texture
-	atlas.region = Rect2(12, 170, 2150, 390) if name == "platform" else image.get_used_rect()
+	atlas.region = image.get_used_rect()
 	atlas.filter_clip = true
 	return atlas
 
@@ -151,11 +173,11 @@ func _build_layers() -> void:
 	fog_ribbon = _image(middle, mist, Rect2(-100, 240, 2110, 155))
 	var tree := _art("hollow-oak")
 	var tree_size := Vector2(530, 530) * tree.get_size() / maxf(tree.get_width(), tree.get_height())
-	var oak := _image(self, tree, Rect2(Vector2(SHOP.x - tree_size.x * 0.56, 461 - tree_size.y), tree_size))
+	var oak := _image(self, tree, Rect2(Vector2(SHOP.x - tree_size.x * 0.56, 470 - tree_size.y), tree_size))
 	oak.z_index = -2
 	oak.modulate = Color("#c7bcb4")
 	owl = OwlShop.new()
-	owl.position = Vector2(SHOP.x - 38, 400)
+	owl.position = Vector2(SHOP.x - 38, 409)
 	owl.z_index = -1
 	add_child(owl)
 	var amber := _radial_glow(Color(1.0, 0.61, 0.20, 0.46))
@@ -184,21 +206,22 @@ func _radial_glow(color: Color) -> GradientTexture2D:
 	glow.fill_to = Vector2(0.5, 0.0)
 	return glow
 
-func _build_ledge(rect: Rect2, texture: Texture2D) -> void:
-	if rect.size.x > 300:
-		_polygon(self, [Vector2(rect.position.x, rect.position.y + 32),
-			Vector2(rect.end.x - 12, rect.position.y + 32),
-			Vector2(rect.end.x - 55, 574), Vector2(rect.position.x, 574)], Color("#211d24"))
-		var tile_width := rect.size.x / 4.0
-		for index in 4:
-			var start := rect.position.x + tile_width * index - 7.0
-			var ground := _image(self, texture, Rect2(start, rect.position.y - 5.0, tile_width + 14.0, rect.size.y))
-			ground.modulate = Color("#b0a290")
-			ground.flip_h = index % 2 == 1
-	else:
-		var branch := _image(self, texture, Rect2(rect.position.x, rect.position.y - 12.0, rect.size.x, 48))
-		branch.flip_h = int(rect.position.x) % 4 == 2
-		branch.modulate = Color("#c8b28e")
+func _build_canopy_supports() -> void:
+	var trunk := _art("canopy-trunk")
+	var placements := [Rect2(510, -124, 260, 581), Rect2(790, -140, 280, 606),
+		Rect2(1090, -117, 258, 692), Rect2(1350, -111, 285, 600)]
+	var tints := [Color("#b4b1a1"), Color("#b2a898"), Color("#a5a895"), Color("#acb0a1")]
+	for index in placements.size():
+		var tree := _image(self, trunk, placements[index])
+		tree.z_index = -1
+		tree.modulate = tints[index]
+
+func _build_ledge(rect: Rect2, texture: Texture2D, root_on_right: bool) -> void:
+	var branch_width := rect.size.x + 22.0
+	var branch_x := rect.position.x - (0.0 if root_on_right else 22.0)
+	var branch := _image(self, texture, Rect2(branch_x, rect.position.y - 12.0, branch_width, 52))
+	branch.flip_h = root_on_right
+	branch.modulate = Color("#c2b190")
 	var body := StaticBody2D.new()
 	var shape := RectangleShape2D.new()
 	shape.size = rect.size

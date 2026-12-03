@@ -3,6 +3,7 @@ extends Node2D
 const Fennec = preload("res://fennec.gd")
 const Controls = preload("res://game_input.gd")
 const WoodlandDepth = preload("res://woodland_depth.gd")
+const WoodlandGround = preload("res://woodland_ground.gd")
 const DISTANCE = preload("res://art/flooded-basin.png")
 const DRIFTWOOD = preload("res://art/driftwood.png")
 const WATER_EFFECT = preload("res://basin_water.gdshader")
@@ -76,11 +77,18 @@ func _build_landscape() -> void:
 	surface.z_index = -10
 	add_child(surface)
 
-	_add_log(Rect2(0, 412, 327, 84))
+	WoodlandGround.build(self, PackedVector2Array([
+		Vector2(0, 385), Vector2(45, 391), Vector2(81, 412), Vector2(136, 412),
+		Vector2(192, 420), Vector2(234, 426), Vector2(270, 412), Vector2(327, 412)
+	]), Color("#a3a69b"))
 	_add_log(Rect2(398, 432, 138, 46))
 	_add_log(Rect2(629, 415, 163, 46), true)
 	_add_log(Rect2(889, 408, 344, 78))
-	_add_log(Rect2(1828, 422, 302, 81))
+	WoodlandGround.build(self, PackedVector2Array([
+		Vector2(1828, 422), Vector2(1889, 422), Vector2(1924, 413), Vector2(1951, 418),
+		Vector2(1965, 422), Vector2(1995, 422), Vector2(2041, 408), Vector2(2076, 389),
+		Vector2(2130, 383)
+	]), Color("#a2a59a"))
 
 	var trail_origin := TRACKS + Vector2(-47, -1)
 	for index in 5:
