@@ -1,6 +1,9 @@
 extends Node2D
 
 const Fennec = preload("res://fennec.gd")
+const Controls = preload("res://game_input.gd")
+const OwlShop = preload("res://owl_shop.gd")
+const BASIN_PATH := "res://basin.tscn"
 const SAVE_PATH := "user://owl-room.cfg"
 const SPAWN := Vector2(85, 456)
 const SHOP := Vector2(405, 456)
@@ -15,6 +18,7 @@ const HIGH_BRANCH := Vector2(1535, 253)
 const GAP_START := 1710.0
 const FAR_BANK := 2310.0
 const EAST_END := 2610.0
+const BASIN_ENTRY := Vector2(2530, 452)
 const SHOP_SKILLS := ["Подвійний стрибок", "Потрійний стрибок", "Надшвидкість"]
 
 @export var ledges: Array[Rect2] = [
@@ -33,7 +37,7 @@ var camera: Camera2D
 var backdrop: Sprite2D
 var middle: Node2D
 var foreground: Node2D
-var lanterns: Array[Sprite2D] = []
+var owl: OwlShop
 var motes: Array[Sprite2D] = []
 var fog_ribbon: Sprite2D
 var hero_light: Sprite2D
@@ -61,16 +65,7 @@ var message := ""
 var last_camera_x := 480.0
 
 func _ready() -> void:
-	_bind("move_left", [KEY_A, KEY_LEFT])
-	_bind("move_right", [KEY_D, KEY_RIGHT])
-	_bind("jump", [KEY_SPACE])
-	_bind("interact", [KEY_E])
-	_bind("respawn", [KEY_R])
-	_bind("sprint", [KEY_SHIFT])
-	_bind("shop_close", [KEY_ESCAPE])
-	_bind("shop_1", [KEY_1])
-	_bind("shop_2", [KEY_2])
-	_bind("shop_3", [KEY_3])
+	Controls.register()
 	_load_progress()
 	_build_layers()
 
@@ -90,11 +85,16 @@ func _ready() -> void:
 
 	fennec = Fennec.new()
 	add_child(fennec)
-	fennec.respawn(SPAWN)
+	var spawn := SPAWN
+	if get_tree().get_meta("return_from_basin", false):
+		get_tree().remove_meta("return_from_basin")
+		spawn = BASIN_ENTRY
+	fennec.respawn(spawn)
 	_apply_skills()
 	camera = Camera2D.new()
 	add_child(camera)
-	camera.position = Vector2(480, 270)
+	last_camera_x = clampf(spawn.x + 45.0, 480.0, EAST_END - 480.0)
+	camera.position = Vector2(last_camera_x, 270)
 	camera.make_current()
 	_build_hud()
 	if sister_rescued:
@@ -103,14 +103,6 @@ func _ready() -> void:
 		message = "До клітки на верхній гілці веде подвійний стрибок."
 	else:
 		message = "Збери три знахідки й відвідай сову."
-
-func _bind(action: StringName, keys: Array) -> void:
-	if not InputMap.has_action(action):
-		InputMap.add_action(action)
-	for key in keys:
-		var input := InputEventKey.new()
-		input.physical_keycode = key
-		InputMap.action_add_event(action, input)
 
 func _art(name: String) -> Texture2D:
 	var texture: Texture2D = load("res://art/%s.png" % name)
@@ -152,19 +144,17 @@ func _build_layers() -> void:
 	mist.gradient = mist_ramp
 	mist.fill_to = Vector2(0, 1)
 	fog_ribbon = _image(middle, mist, Rect2(-100, 240, 2110, 155))
-	var tree := _art("oak")
-	var tree_size := Vector2(455, 455) * tree.get_size() / maxf(tree.get_width(), tree.get_height())
+	var tree := _art("hollow-oak")
+	var tree_size := Vector2(530, 530) * tree.get_size() / maxf(tree.get_width(), tree.get_height())
 	var oak := _image(self, tree, Rect2(Vector2(SHOP.x - tree_size.x * 0.56, 461 - tree_size.y), tree_size))
 	oak.z_index = -2
-	oak.modulate = Color("#d3af94")
+	owl = OwlShop.new()
+	owl.position = Vector2(SHOP.x - 38, 400)
+	owl.z_index = -1
+	add_child(owl)
 	var amber := _radial_glow(Color(1.0, 0.61, 0.20, 0.46))
 	var additive := CanvasItemMaterial.new()
 	additive.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-	for anchor in [Vector2(289, 321), Vector2(473, 321)]:
-		var lantern := _image(self, amber, Rect2(anchor - Vector2(63, 63), Vector2(126, 126)))
-		lantern.z_index = -1
-		lantern.material = additive
-		lanterns.append(lantern)
 	hero_light = _image(self, amber, Rect2(Vector2.ZERO, Vector2(120, 94)))
 	hero_light.z_index = -1
 	hero_light.material = additive
@@ -361,8 +351,7 @@ func _process(delta: float) -> void:
 	fog_ribbon.position.y = 315.0 + sin(time * 0.54) * 19.0
 	hero_light.position = fennec.position + Vector2(0, -26)
 	hero_light.modulate.a = 0.23 + clampf((absf(fennec.velocity.x) - 255.0) / 435.0, 0.0, 1.0) * 0.38
-	for index in lanterns.size():
-		lanterns[index].modulate.a = 0.85 + sin(time * 3.1 + index) * 0.10
+	owl.follow_fennec(fennec.position, SHOP, delta)
 	for index in motes.size():
 		var phase := index * 2.399
 		motes[index].position = Vector2(fposmod(index * 151.7 + time * 8.0, 2300.0),
@@ -388,7 +377,7 @@ func _process(delta: float) -> void:
 		_save()
 	if fennec.is_on_floor() and not crossed_gap and fennec.position.x >= FAR_BANK:
 		crossed_gap = true
-		message = "Яр позаду. Тут починатиметься затоплена балка."
+		message = "Яр позаду."
 		_save()
 	fennec.position.x = clampf(fennec.position.x, 12.0, EAST_END - 12.0)
 	status.text = "Знахідки %d   ·   Стрибок ×%d" % [wallet, fennec.jump_limit]
@@ -399,6 +388,8 @@ func _process(delta: float) -> void:
 		action_hint = "E · Відкрити клітку    "
 	elif sister_rescued and not rescue_in_progress and fennec.position.distance_to(SISTER_EXIT) < 55.0:
 		action_hint = "E · Подивитися, куди вказує сестра    "
+	elif fennec.position.distance_to(BASIN_ENTRY) < 78.0:
+		action_hint = "E · Увійти до затопленої балки    "
 	elif not crossed_gap and fennec.position.x > EAST_START.x and fennec.position.x < FAR_BANK:
 		action_hint = "Набери швидкість до краю яру. " if sprint else "Надшвидкість можна вивчити в сови. "
 	var sprint_hint := "    Shift · розгін" if sprint else ""
@@ -423,6 +414,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			_rescue_sister()
 		elif sister_rescued and not rescue_in_progress and fennec.position.distance_to(SISTER_EXIT) < 55.0:
 			_point_east()
+		elif fennec.position.distance_to(BASIN_ENTRY) < 78.0:
+			get_viewport().set_input_as_handled()
+			get_tree().change_scene_to_file(BASIN_PATH)
 
 func _buy_skill(index: int) -> void:
 	if not catalogue.visible or skill_buttons[index].disabled:
