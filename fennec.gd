@@ -1,6 +1,7 @@
 extends CharacterBody2D
 
 const RUN_SPEED := 255.0
+const SPRINT_SPEED := 690.0
 const ACCELERATION := 2000.0
 const GRAVITY := 1120.0
 const JUMP_SPEED := 425.0
@@ -27,6 +28,7 @@ const LAND_FRAME := 5
 const IDLE_POSE := -1
 
 var jump_limit := 1
+var sprint_unlocked := false
 var jumps_used := 0
 var facing := 1.0
 var jump_buffer := 0.0
@@ -65,7 +67,12 @@ func _physics_process(delta: float) -> void:
 	var direction := Input.get_axis("move_left", "move_right")
 	if not is_zero_approx(direction):
 		facing = signf(direction)
-	velocity.x = move_toward(velocity.x, direction * RUN_SPEED, ACCELERATION * delta)
+	var sprinting := was_grounded and sprint_unlocked and Input.is_action_pressed("sprint")
+	var carrying_speed := not was_grounded and absf(velocity.x) > RUN_SPEED and (
+		is_zero_approx(direction) or signf(velocity.x) == signf(direction))
+	if not carrying_speed:
+		var target_speed := SPRINT_SPEED if sprinting else RUN_SPEED
+		velocity.x = move_toward(velocity.x, direction * target_speed, ACCELERATION * delta)
 	if is_on_floor():
 		jumps_used = 0
 		coyote = COYOTE_TIME

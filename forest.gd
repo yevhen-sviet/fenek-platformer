@@ -9,12 +9,20 @@ const SISTER_EXIT := Vector2(908, 176)
 const TRAIL_MARKER := Vector2(1195, 394)
 const COST := 3
 const RESCUE_REWARD := 4
+const ADVANCED_COST := 2
+const EAST_START := Vector2(1450, 452)
+const HIGH_BRANCH := Vector2(1535, 253)
+const GAP_START := 1710.0
+const FAR_BANK := 2310.0
+const EAST_END := 2610.0
+const SHOP_SKILLS := ["Подвійний стрибок", "Потрійний стрибок", "Надшвидкість"]
 
 @export var ledges: Array[Rect2] = [
 	Rect2(0, 456, 1120, 78), Rect2(500, 385, 126, 28),
 	Rect2(642, 317, 117, 28), Rect2(792, 176, 134, 28),
 	Rect2(952, 258, 124, 28), Rect2(1155, 394, 188, 42),
-	Rect2(1390, 452, 190, 60)
+	Rect2(1390, 452, 320, 60), Rect2(1475, 253, 120, 26),
+	Rect2(2310, 452, 300, 70)
 ]
 @export var finds: PackedVector2Array = [
 	Vector2(193, 434), Vector2(556, 358), Vector2(698, 289)
@@ -33,7 +41,11 @@ var found: Array[int] = []
 var tokens: Array[Polygon2D] = []
 var wallet := 0
 var learned := false
+var triple_jump := false
+var sprint := false
 var reached := false
+var reached_high_branch := false
+var crossed_gap := false
 var sister_rescued := false
 var sister: Sprite2D
 var cage: Node2D
@@ -43,6 +55,8 @@ var hint_time := 0.0
 var time := 0.0
 var status: Label
 var prompt: Label
+var catalogue: PanelContainer
+var skill_buttons: Array[Button] = []
 var message := ""
 var last_camera_x := 480.0
 
@@ -52,6 +66,11 @@ func _ready() -> void:
 	_bind("jump", [KEY_SPACE])
 	_bind("interact", [KEY_E])
 	_bind("respawn", [KEY_R])
+	_bind("sprint", [KEY_SHIFT])
+	_bind("shop_close", [KEY_ESCAPE])
+	_bind("shop_1", [KEY_1])
+	_bind("shop_2", [KEY_2])
+	_bind("shop_3", [KEY_3])
 	_load_progress()
 	_build_layers()
 
@@ -60,6 +79,7 @@ func _ready() -> void:
 	for rect in ledges:
 		_build_ledge(rect, platform_texture if rect.size.x > 300 else branch_texture)
 	_build_rescue()
+	_build_eastern_markers()
 	for index in finds.size():
 		var marker := _polygon(self, [
 			Vector2(0, -9), Vector2(6, 0), Vector2(0, 9), Vector2(-6, 0)
@@ -71,7 +91,7 @@ func _ready() -> void:
 	fennec = Fennec.new()
 	add_child(fennec)
 	fennec.respawn(SPAWN)
-	fennec.jump_limit = 2 if learned else 1
+	_apply_skills()
 	camera = Camera2D.new()
 	add_child(camera)
 	camera.position = Vector2(480, 270)
@@ -117,7 +137,7 @@ func _polygon(parent: Node, points: PackedVector2Array, color: Color) -> Polygon
 	return polygon
 
 func _build_layers() -> void:
-	backdrop = _image(self, _art("twilight-forest"), Rect2(-90, -34, 1500, 614))
+	backdrop = _image(self, _art("twilight-forest"), Rect2(-90, -34, 1910, 614))
 	backdrop.z_index = -20
 	middle = Node2D.new()
 	middle.z_index = -10
@@ -131,7 +151,7 @@ func _build_layers() -> void:
 	mist.height = 128
 	mist.gradient = mist_ramp
 	mist.fill_to = Vector2(0, 1)
-	fog_ribbon = _image(middle, mist, Rect2(-100, 240, 1810, 155))
+	fog_ribbon = _image(middle, mist, Rect2(-100, 240, 2110, 155))
 	var tree := _art("oak")
 	var tree_size := Vector2(455, 455) * tree.get_size() / maxf(tree.get_width(), tree.get_height())
 	var oak := _image(self, tree, Rect2(Vector2(SHOP.x - tree_size.x * 0.56, 461 - tree_size.y), tree_size))
@@ -151,7 +171,7 @@ func _build_layers() -> void:
 	hero_light.modulate.a = 0.23
 
 	var cool := _radial_glow(Color(0.65, 0.91, 0.72, 0.49))
-	for index in 30:
+	for index in 40:
 		var mote := _image(middle, cool, Rect2(Vector2.ZERO, Vector2(9, 9)))
 		mote.material = additive
 		motes.append(mote)
@@ -165,6 +185,7 @@ func _build_layers() -> void:
 	_image(foreground, ferns, Rect2(653, 455, 262, 106))
 	_image(foreground, ferns, Rect2(1038, 449, 237, 111)).flip_h = true
 	_image(foreground, ferns, Rect2(1510, 403, 251, 157))
+	_image(foreground, ferns, Rect2(2330, 437, 315, 124)).flip_h = true
 
 func _radial_glow(color: Color) -> GradientTexture2D:
 	var gradient := Gradient.new()
@@ -202,6 +223,16 @@ func _build_ledge(rect: Rect2, texture: Texture2D) -> void:
 	collider.one_way_collision = true
 	body.add_child(collider)
 	add_child(body)
+
+func _build_eastern_markers() -> void:
+	_polygon(self, [Vector2(1519, 235), Vector2(1535, 222), Vector2(1551, 235),
+		Vector2(1535, 230)], Color("#f1ce86"))
+	var launch := Vector2(GAP_START - 36.0, EAST_START.y - 16.0)
+	_polygon(self, [launch + Vector2(-14, -3), launch + Vector2(2, -3),
+		launch + Vector2(2, -8), launch + Vector2(15, 0), launch + Vector2(2, 8),
+		launch + Vector2(2, 3), launch + Vector2(-14, 3)], Color("#f1ce86"))
+	_image(self, _radial_glow(Color(0.7, 0.88, 0.52, 0.40)),
+		Rect2(FAR_BANK + 58.0, EAST_START.y - 110, 144, 130)).z_index = -1
 
 func _sister_frame(region: Rect2) -> AtlasTexture:
 	var frame := AtlasTexture.new()
@@ -272,6 +303,49 @@ func _build_hud() -> void:
 	prompt.add_theme_color_override("font_shadow_color", Color.BLACK)
 	prompt.add_theme_constant_override("shadow_offset_y", 2)
 	layer.add_child(prompt)
+	catalogue = PanelContainer.new()
+	catalogue.position = Vector2(20, 64)
+	catalogue.add_theme_stylebox_override("panel", style)
+	layer.add_child(catalogue)
+	var entries := VBoxContainer.new()
+	catalogue.add_child(entries)
+	var heading := Label.new()
+	heading.text = "Дупло сови"
+	entries.add_child(heading)
+	for index in SHOP_SKILLS.size():
+		var button := Button.new()
+		button.focus_mode = Control.FOCUS_NONE
+		button.pressed.connect(_buy_skill.bind(index))
+		entries.add_child(button)
+		skill_buttons.append(button)
+	var close := Button.new()
+	close.text = "Закрити · E / Esc"
+	close.focus_mode = Control.FOCUS_NONE
+	close.pressed.connect(_set_catalogue.bind(false))
+	entries.add_child(close)
+	catalogue.hide()
+
+func _set_catalogue(open: bool) -> void:
+	catalogue.visible = open
+	fennec.set_physics_process(not open)
+	fennec.set_process_unhandled_input(not open)
+	if open:
+		fennec.velocity = Vector2.ZERO
+		fennec.jump_buffer = 0.0
+		_refresh_catalogue()
+
+func _refresh_catalogue() -> void:
+	var owned := [learned, triple_jump, sprint]
+	for index in skill_buttons.size():
+		var cost := COST if index == 0 else ADVANCED_COST
+		var prerequisite := index == 0 or sister_rescued
+		var detail := "%d зн." % cost
+		if owned[index]:
+			detail = "вивчено"
+		elif not prerequisite:
+			detail = "після порятунку сестри"
+		skill_buttons[index].text = "%d · %s · %s" % [index + 1, SHOP_SKILLS[index], detail]
+		skill_buttons[index].disabled = owned[index] or not prerequisite or wallet < cost
 
 func _process(delta: float) -> void:
 	time += delta
@@ -279,18 +353,19 @@ func _process(delta: float) -> void:
 	var camera_target := fennec.position.x + 45.0
 	if hint_time > 0.0:
 		camera_target = lerpf(camera_target, TRAIL_MARKER.x, 0.64)
-	last_camera_x = lerpf(last_camera_x, clampf(camera_target, 480.0, 1100.0), minf(delta * 6.0, 1.0))
+	last_camera_x = lerpf(last_camera_x, clampf(camera_target, 480.0, EAST_END - 480.0), minf(delta * 6.0, 1.0))
 	camera.position.x = last_camera_x
-	backdrop.position.x = 660.0 + (last_camera_x - 480.0) * 0.60
+	backdrop.position.x = 680.0 + (last_camera_x - 480.0) * 0.60
 	middle.position.x = (last_camera_x - 480.0) * 0.43
 	foreground.position.x = -(last_camera_x - 480.0) * 0.14
 	fog_ribbon.position.y = 315.0 + sin(time * 0.54) * 19.0
 	hero_light.position = fennec.position + Vector2(0, -26)
+	hero_light.modulate.a = 0.23 + clampf((absf(fennec.velocity.x) - 255.0) / 435.0, 0.0, 1.0) * 0.38
 	for index in lanterns.size():
 		lanterns[index].modulate.a = 0.85 + sin(time * 3.1 + index) * 0.10
 	for index in motes.size():
 		var phase := index * 2.399
-		motes[index].position = Vector2(fposmod(index * 151.7 + time * 8.0, 1450.0),
+		motes[index].position = Vector2(fposmod(index * 151.7 + time * 8.0, 2300.0),
 			44.0 + fposmod(index * 73.1, 396.0) + sin(time * 0.8 + phase) * 20.0)
 		motes[index].modulate.a = 0.29 + sin(time * 1.6 + phase) * 0.19
 
@@ -306,8 +381,16 @@ func _process(delta: float) -> void:
 		reached = true
 		_save()
 	if fennec.position.y > 595.0:
-		fennec.respawn(SPAWN)
-	fennec.position.x = clampf(fennec.position.x, 12.0, 1568.0)
+		fennec.respawn(EAST_START if fennec.position.x >= EAST_START.x else SPAWN)
+	if fennec.is_on_floor() and not reached_high_branch and fennec.position.distance_to(HIGH_BRANCH) < 61.0:
+		reached_high_branch = true
+		message = "Верхню гілку досягнуто."
+		_save()
+	if fennec.is_on_floor() and not crossed_gap and fennec.position.x >= FAR_BANK:
+		crossed_gap = true
+		message = "Яр позаду. Тут починатиметься затоплена балка."
+		_save()
+	fennec.position.x = clampf(fennec.position.x, 12.0, EAST_END - 12.0)
 	status.text = "Знахідки %d   ·   Стрибок ×%d" % [wallet, fennec.jump_limit]
 	var action_hint := ""
 	if fennec.position.distance_to(SHOP) < 66.0:
@@ -316,40 +399,64 @@ func _process(delta: float) -> void:
 		action_hint = "E · Відкрити клітку    "
 	elif sister_rescued and not rescue_in_progress and fennec.position.distance_to(SISTER_EXIT) < 55.0:
 		action_hint = "E · Подивитися, куди вказує сестра    "
-	prompt.text = action_hint + message + "\nA/D або ←/→ · рух    Пробіл · стрибок    R · повернутися"
+	elif not crossed_gap and fennec.position.x > EAST_START.x and fennec.position.x < FAR_BANK:
+		action_hint = "Набери швидкість до краю яру. " if sprint else "Надшвидкість можна вивчити в сови. "
+	var sprint_hint := "    Shift · розгін" if sprint else ""
+	prompt.text = action_hint + message + "\nA/D або ←/→ · рух    Пробіл · стрибок" + sprint_hint + "    R · повернутися"
 
 func _unhandled_input(event: InputEvent) -> void:
 	if fennec == null or event.is_echo():
+		return
+	if catalogue.visible:
+		if event.is_action_pressed("interact") or event.is_action_pressed("shop_close"):
+			_set_catalogue(false)
+		for index in SHOP_SKILLS.size():
+			if event.is_action_pressed("shop_%d" % (index + 1)):
+				_buy_skill(index)
 		return
 	if event.is_action_pressed("respawn"):
 		fennec.respawn(SPAWN)
 	if event.is_action_pressed("interact"):
 		if fennec.position.distance_to(SHOP) < 66.0:
-			_buy_jump()
+			_set_catalogue(true)
 		elif not sister_rescued and fennec.position.distance_to(LOOKOUT) < 55.0:
 			_rescue_sister()
 		elif sister_rescued and not rescue_in_progress and fennec.position.distance_to(SISTER_EXIT) < 55.0:
 			_point_east()
 
-func _buy_jump() -> void:
-	if learned:
-		message = "Подвійний стрибок уже вивчено."
-	elif wallet < COST:
-		message = "Подвійний стрибок коштує 3 знахідки."
-	else:
-		wallet -= COST
-		learned = true
-		fennec.jump_limit = 2
-		message = "Подвійний стрибок відкрито. Натисни Пробіл ще раз у повітрі."
-		_save()
+func _buy_skill(index: int) -> void:
+	if not catalogue.visible or skill_buttons[index].disabled:
+		return
+	wallet -= COST if index == 0 else ADVANCED_COST
+	match index:
+		0:
+			learned = true
+			message = "Натисни Пробіл ще раз у повітрі."
+		1:
+			triple_jump = true
+			message = "Використай третій стрибок під високою гілкою."
+		2:
+			sprint = true
+			message = "Затисни Shift на землі, щоб розігнатися перед яром."
+	_apply_skills()
+	_save()
+	_refresh_catalogue()
+
+func _apply_skills() -> void:
+	fennec.jump_limit = 3 if triple_jump else (2 if learned else 1)
+	fennec.sprint_unlocked = sprint
 
 func _save() -> void:
 	var config := ConfigFile.new()
 	config.set_value("room", "wallet", wallet)
 	config.set_value("room", "found", found)
 	config.set_value("room", "learned", learned)
+	config.set_value("room", "triple_jump", triple_jump)
+	config.set_value("room", "sprint", sprint)
 	config.set_value("room", "reached", reached)
 	config.set_value("room", "sister_rescued", sister_rescued)
+	config.set_value("room", "reached_high_branch", reached_high_branch)
+	config.set_value("room", "crossed_gap", crossed_gap)
 	var result := config.save(SAVE_PATH)
 	if result != OK:
 		push_warning("Не вдалося записати прогрес: %s" % error_string(result))
@@ -360,8 +467,12 @@ func _load_progress() -> void:
 		return
 	wallet = maxi(0, int(config.get_value("room", "wallet", 0)))
 	learned = bool(config.get_value("room", "learned", false))
+	triple_jump = bool(config.get_value("room", "triple_jump", false))
+	sprint = bool(config.get_value("room", "sprint", false))
 	reached = bool(config.get_value("room", "reached", false))
 	sister_rescued = bool(config.get_value("room", "sister_rescued", false))
+	reached_high_branch = bool(config.get_value("room", "reached_high_branch", false))
+	crossed_gap = bool(config.get_value("room", "crossed_gap", false))
 	var stored: Array = config.get_value("room", "found", [])
 	for index in stored:
 		if typeof(index) == TYPE_INT and index >= 0 and index < finds.size() and index not in found:
