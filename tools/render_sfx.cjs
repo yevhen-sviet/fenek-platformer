@@ -119,6 +119,31 @@ render('roar-air', 0.47, 1, () => {
   };
 });
 
+render('bite-snap', 0.14, 1, () => {
+  const source = noise(904, [230, 1600, 6900]);
+  return t => {
+    const [low, middle, high] = source();
+    return (middle * 0.48 + (high - middle) * 0.42 + low * 0.32) * pulse(t, 0.001, 0.032);
+  };
+});
+
+render('rat-scrape', 0.42, 1, () => {
+  const source = noise(1605, [210, 1150, 6800]);
+  return t => {
+    const [low, middle, high] = source();
+    const scratches = pulse(t, 0.003, 0.056) + pulse(t - 0.103, 0.004, 0.069);
+    return ((high - middle) * 0.62 + (middle - low) * 0.33) * scratches;
+  };
+});
+
+render('hurt-brush', 0.24, 1, () => {
+  const source = noise(117, [180, 1180, 5100]);
+  return t => {
+    const [low, middle, high] = source();
+    return (low * 0.67 + (middle - low) * 0.28 + (high - middle) * 0.12) * pulse(t, 0.005, 0.084);
+  };
+});
+
 const ambiences = {
   forest: (t, low, middle, high) =>
     low * (0.23 + 0.14 * wave(t, 0.21)) + (middle - low) * 0.12 + (high - middle) * (0.035 + 0.017 * wave(t, 0.46)),

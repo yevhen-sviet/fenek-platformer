@@ -7,6 +7,7 @@ const ACTIONS := {
 	"interact": [KEY_E],
 	"respawn": [KEY_R],
 	"sprint": [KEY_SHIFT],
+	"bite": [KEY_F],
 	"toggle_hero_model": [KEY_F3],
 	"toggle_audio": [KEY_M],
 	"shop_close": [KEY_ESCAPE],

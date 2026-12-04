@@ -3,6 +3,7 @@ extends Node2D
 const Fennec = preload("res://fennec.gd")
 const RoomSound = preload("res://room_sound.gd")
 const SisterReaction = preload("res://sister_reaction.gd")
+const BasinEncounter = preload("res://basin_encounter.gd")
 const RoomTrials = preload("res://room_trials.gd")
 const TrialLayouts = preload("res://room_trial_layouts.gd")
 const Controls = preload("res://game_input.gd")
@@ -28,6 +29,8 @@ const WORLD_END := 2790.0
 const WATERLINE := 462.0
 
 var fennec: Fennec
+var encounters: BasinEncounter
+var title: Label
 var soundscape: RoomSound
 var camera: Camera2D
 var backdrop: Sprite2D
@@ -80,6 +83,11 @@ func _ready() -> void:
 		get_tree().remove_meta("factory_epilogue")
 		spawn = TRACKS
 	fennec.respawn(spawn)
+	if not recovering:
+		encounters = BasinEncounter.new()
+		add_child(encounters)
+		encounters.configure(fennec, trials, soundscape)
+		encounters.exhausted.connect(_combat_checkpoint)
 	var skills := ConfigFile.new()
 	if skills.load(SKILLS_PATH) == OK:
 		var double_jump := bool(skills.get_value("room", "learned", false))
@@ -259,7 +267,7 @@ func _build_hud() -> void:
 	style.content_margin_bottom = 7.0
 	panel.add_theme_stylebox_override("panel", style)
 	layer.add_child(panel)
-	var title := Label.new()
+	title = Label.new()
 	title.text = "Затоплена балка"
 	panel.add_child(title)
 	instructions = Label.new()
@@ -276,6 +284,8 @@ func _physics_process(delta: float) -> void:
 		splash_left = 0.48
 		splash_x = fennec.position.x
 		fennec.respawn(checkpoint)
+		if encounters != null:
+			encounters.reset_protection()
 	fennec.position.x = clampf(fennec.position.x, 12.0, WORLD_END - 12.0)
 	if not fennec.is_on_floor():
 		return
@@ -286,6 +296,8 @@ func _physics_process(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	trials.update(fennec, delta)
+	if encounters != null:
+		title.text = "Затоплена балка   ·   Сили " + "●".repeat(encounters.health) + "○".repeat(BasinEncounter.MAX_HEALTH - encounters.health)
 	if fennec.is_on_floor() and fennec.position.x >= 1828.0:
 		trials.award("basin_channel", fennec.position)
 	if not rescue_in_progress:
@@ -324,7 +336,15 @@ func _process(delta: float) -> void:
 		hint = "Пройди далі вздовж берега."
 	elif fennec.position.x > MIDPOINT.x and fennec.position.x < 1233.0:
 		hint = "Shift · Розженися до краю, потім стрибни й повтори стрибок над водою."
-	instructions.text = hint + ("    " + message if not message.is_empty() else "") + "\nA/D або ←/→ · рух    Пробіл · стрибок    Shift · розгін    R · повернутися до входу"
+	var combat_controls := "    F · укус" if encounters != null else ""
+	if encounters != null and fennec.roar_unlocked:
+		combat_controls += "    Q · рев"
+	instructions.text = hint + ("    " + message if not message.is_empty() else "") + "\nA/D або ←/→ · рух    Пробіл · стрибок    Shift · розгін" + combat_controls + "    R · до входу"
+
+func _combat_checkpoint() -> void:
+	fennec.respawn(checkpoint)
+	encounters.reset_protection()
+	message = "Фенек відновився біля останньої безпечної точки."
 
 func _draw() -> void:
 	if splash_left > 0.0:
@@ -339,6 +359,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("respawn"):
 		fennec.respawn(START)
+		if encounters != null:
+			encounters.reset_protection()
 		message = ""
 	elif event.is_action_pressed("interact") and fennec.position.distance_to(START) < 70.0:
 		scene_changing = true

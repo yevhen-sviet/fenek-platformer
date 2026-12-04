@@ -116,26 +116,32 @@ func _advance(task: Dictionary, reward_at: Vector2) -> void:
 func award(id: String, at: Vector2) -> void:
 	if not completed.has(id) or completed[id]:
 		return
+	if not _record_coin("trials", id, at):
+		return
+	completed[id] = true
+	_refresh(id)
+	task_completed.emit(id)
+
+func award_bonus(id: String, at: Vector2) -> bool:
+	return _record_coin("enemy_rewards", id, at)
+
+func _record_coin(section: String, id: String, at: Vector2) -> bool:
 	var file := ConfigFile.new()
 	file.load(SAVE_PATH)
-	if file.get_value("trials", id, false):
-		completed[id] = true
-		_refresh(id)
-		return
+	if file.get_value(section, id, false):
+		return true
 	var balance := int(file.get_value("room", "wallet", 0)) + 1
 	file.set_value("room", "wallet", balance)
-	file.set_value("trials", id, true)
+	file.set_value(section, id, true)
 	var result := file.save(SAVE_PATH)
 	if result != OK:
 		push_warning("Не вдалося записати монету: %s" % error_string(result))
-		return
+		return false
 	wallet = balance
-	completed[id] = true
 	toast_time = 2.2
-	_refresh(id)
 	_show_coin(at)
 	wallet_changed.emit(wallet)
-	task_completed.emit(id)
+	return true
 
 func _show_coin(at: Vector2) -> void:
 	var coin := Polygon2D.new()

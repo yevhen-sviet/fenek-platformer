@@ -5,7 +5,8 @@ const EFFECTS_BUS := &"Effects"
 const SURFACES := ["ground", "wood", "metal"]
 const EFFECTS := {
 	"jump": "jump-brush", "splash": "splash", "leaves": "leaves",
-	"latch": "cage", "roar": "roar-air"
+	"latch": "cage", "roar": "roar-air", "bite": "bite-snap",
+	"scrape": "rat-scrape", "hurt": "hurt-brush"
 }
 const AMBIENCE_LEVEL := -4.0
 

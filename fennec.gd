@@ -1,6 +1,7 @@
 extends CharacterBody2D
 
 signal roared(origin: Vector2)
+signal bit(origin: Vector2, facing: float)
 signal motion_sound(event: String, strength: float, surface: String)
 
 const RUN_SPEED := 255.0
@@ -48,6 +49,9 @@ var model_preview: ModelPreview
 var roar_unlocked := false
 var roar_cooldown := 0.0
 var roar_wave := 0.0
+var bite_cooldown := 0.0
+var bite_wave := 0.0
+var hitstun := 0.0
 var step_distance := 0.0
 var floor_surface := "ground"
 
@@ -73,6 +77,14 @@ func _ready() -> void:
 		set_model_preview(true)
 
 func _unhandled_input(event: InputEvent) -> void:
+	if bite_cooldown <= 0.0 and event.is_action_pressed("bite") and not event.is_echo():
+		bite_cooldown = 0.36
+		bite_wave = 0.17
+		var input_direction := Input.get_axis("move_left", "move_right")
+		if absf(input_direction) > 0.01:
+			facing = signf(input_direction)
+		bit.emit(global_position, facing)
+		motion_sound.emit("bite", 0.80, floor_surface)
 	if roar_unlocked and roar_cooldown <= 0.0 and event.is_action_pressed("roar") and not event.is_echo():
 		roar_cooldown = 2.8
 		roar_wave = 0.45
@@ -87,6 +99,12 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _physics_process(delta: float) -> void:
 	roar_cooldown = maxf(0.0, roar_cooldown - delta)
+	bite_cooldown = maxf(0.0, bite_cooldown - delta)
+	if bite_wave > 0.0:
+		bite_wave = maxf(0.0, bite_wave - delta)
+		queue_redraw()
+	hitstun = maxf(0.0, hitstun - delta)
+	modulate.a = 0.56 + absf(sin(hitstun * 59.0)) * 0.39 if hitstun > 0.0 else 1.0
 	if roar_wave > 0.0:
 		roar_wave = maxf(0.0, roar_wave - delta)
 		queue_redraw()
@@ -97,7 +115,7 @@ func _physics_process(delta: float) -> void:
 	var sprinting := was_grounded and sprint_unlocked and Input.is_action_pressed("sprint")
 	var carrying_speed := not was_grounded and absf(velocity.x) > RUN_SPEED and (
 		is_zero_approx(direction) or signf(velocity.x) == signf(direction))
-	if not carrying_speed:
+	if not carrying_speed and hitstun <= 0.0:
 		var target_speed := SPRINT_SPEED if sprinting else RUN_SPEED
 		velocity.x = move_toward(velocity.x, direction * target_speed, ACCELERATION * delta)
 	if is_on_floor():
@@ -199,9 +217,24 @@ func respawn(at: Vector2) -> void:
 	stride_phase = 0.0
 	landing_time = 0.0
 	step_distance = 0.0
+	hitstun = 0.0
 	_draw_pose(IDLE_POSE)
 
+func bounce_from_stomp() -> void:
+	velocity.y = -352.0
+	jumps_used = 1
+	jump_buffer = 0.0
+	motion_sound.emit("land", 0.76, "ground")
+
+func stumble_away(from_x: float) -> void:
+	hitstun = 0.22
+	velocity = Vector2((1.0 if position.x >= from_x else -1.0) * 165.0, -184.0)
+
 func _draw() -> void:
+	if bite_wave > 0.0:
+		var arc_start := -0.75 if facing > 0.0 else PI - 0.75
+		draw_arc(Vector2(19.0 * facing, -21.0), 16.0, arc_start, arc_start + 1.5, 14,
+			Color(0.95, 0.83, 0.60, bite_wave / 0.17), 2.2, true)
 	if roar_wave > 0.0:
 		var phase := 1.0 - roar_wave / 0.45
 		var center := Vector2(facing * 12.0, -26.0)
