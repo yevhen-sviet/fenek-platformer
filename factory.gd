@@ -1,5 +1,7 @@
 extends Node2D
 
+const RouteSign = preload("res://route_sign.gd")
+
 const Fennec = preload("res://fennec.gd")
 const RoomSound = preload("res://room_sound.gd")
 const Controls = preload("res://game_input.gd")
@@ -17,6 +19,7 @@ const WORLD_END := 1580.0
 
 var fennec: Fennec
 var soundscape: RoomSound
+var forest_sign: RouteSign
 var camera: Camera2D
 var backdrop: Sprite2D
 var pump_art: Sprite2D
@@ -67,6 +70,8 @@ func _ready() -> void:
 	camera.position = Vector2(480, 270)
 	add_child(camera)
 	camera.make_current()
+	RouteSign.place(self, fennec, START, "←", "Канатна станція", "E · Повернутися")
+	forest_sign = RouteSign.place(self, fennec, PUMP_CONTROL, "→", "Затоплена балка", "E · Повернутися до лісу", 105.0)
 	var interface := CanvasLayer.new()
 	add_child(interface)
 	status = _label(interface, Vector2(140, 19))
@@ -195,6 +200,7 @@ func _physics_process(_delta: float) -> void:
 func _process(delta: float) -> void:
 	clock += delta
 	trials.update(fennec, delta)
+	forest_sign.set_access(stopped, "Потрібно зупинити скиди")
 	steam_dispersed = maxf(0.0, steam_dispersed - delta)
 	var steam_phase := fposmod(clock, 3.4)
 	steam_active = not opened[1] and steam_dispersed <= 0.0 and steam_phase >= 1.95 and steam_phase < 3.05

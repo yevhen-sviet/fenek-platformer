@@ -1,5 +1,7 @@
 extends Node2D
 
+const RouteSign = preload("res://route_sign.gd")
+
 const RestSpot = preload("res://rest_spot.gd")
 const Trail = preload("res://trail_transition.gd")
 
@@ -31,6 +33,7 @@ var soundscape: RoomSound
 var encounters: Encounters
 var camera: Camera2D
 var backdrop: Sprite2D
+var exit_sign: RouteSign
 var depth: Depth
 var volume: Volume
 var branch_sprites: Array[Sprite2D] = []
@@ -88,6 +91,9 @@ func _ready() -> void:
 	rest_spot = RestSpot.new()
 	rest_spot.position = BRAMBLE_CHECKPOINT
 	add_child(rest_spot)
+	RouteSign.place(self, fennec, START, "←", "Узлісся", "Йди стежкою ліворуч")
+	RouteSign.place(self, fennec, CREEK_DROP, "↓", "Моховий струмок", "Ступи у провал", 115.0)
+	exit_sign = RouteSign.place(self, fennec, BASIN_GATE, "→", "Дальній берег балки", "Йди стежкою праворуч")
 	_build_hud()
 	Trail.enter(self)
 
@@ -264,6 +270,7 @@ func _combat_checkpoint() -> void:
 func _process(delta: float) -> void:
 	time += delta
 	trials.update(fennec, delta)
+	exit_sign.set_access(trials.completed["roots_gate"], "Відкрий засув біля брами")
 	camera.position.x = lerpf(camera.position.x, clampf(fennec.position.x + 53.0, 480.0, WORLD_END - 480.0), minf(delta * 6.0, 1.0))
 	backdrop.position.x = 790.0 + (camera.position.x - 480.0) * 0.56
 	depth.follow(camera.position.x, time)

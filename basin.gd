@@ -1,5 +1,7 @@
 extends Node2D
 
+const RouteSign = preload("res://route_sign.gd")
+
 const RestSpot = preload("res://rest_spot.gd")
 const Trail = preload("res://trail_transition.gd")
 
@@ -37,6 +39,7 @@ const WATERLINE := 462.0
 var fennec: Fennec
 var encounters: BasinEncounter
 var soundscape: RoomSound
+var station_sign: RouteSign
 var camera: Camera2D
 var backdrop: Sprite2D
 var depth: WoodlandDepth
@@ -122,6 +125,10 @@ func _ready() -> void:
 	rest_spot = RestSpot.new()
 	rest_spot.position = MIDPOINT + Vector2(26, 0)
 	add_child(rest_spot)
+	RouteSign.place(self, fennec, START, "←", "Узлісся", "Йди стежкою ліворуч")
+	if roots_open:
+		RouteSign.place(self, fennec, ROOTS_EXIT, "←", "Підлісок", "E · Стежка під коріння")
+	station_sign = RouteSign.place(self, fennec, CABLE_POST, "↑", "Канатна станція", "E · Піднятися на станцію", 108.0)
 	_build_hud()
 	get_tree().remove_meta(&"enter_from_forest")
 	Trail.enter(self)
@@ -335,6 +342,8 @@ func _physics_process(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	trials.update(fennec, delta)
+	var station_condition := "Потрібен потрійний стрибок" if sister_rescued else "Спершу знайди сестру"
+	station_sign.set_access(sister_rescued and fennec.jump_limit >= 3, station_condition)
 	if fennec.is_on_floor():
 		if fennec.position.x < 1233.0:
 			channel_origin_reached = true

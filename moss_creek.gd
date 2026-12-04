@@ -1,5 +1,7 @@
 extends Node2D
 
+const RouteSign = preload("res://route_sign.gd")
+
 const Fennec = preload("res://fennec.gd")
 const Controls = preload("res://game_input.gd")
 const Trials = preload("res://room_trials.gd")
@@ -25,6 +27,7 @@ var trials: Trials
 var encounters: Encounters
 var camera: Camera2D
 var backdrop: Sprite2D
+var exit_sign: RouteSign
 var depth: Depth
 var volume: Volume
 var branches: Array[Sprite2D] = []
@@ -60,6 +63,8 @@ func _ready() -> void:
 	camera.position = Vector2(480, 270)
 	add_child(camera)
 	camera.make_current()
+	RouteSign.place(self, fennec, START, "←", "Підлісок", "Йди стежкою ліворуч")
+	exit_sign = RouteSign.place(self, fennec, FAR_TRAIL, "→", "Підлісок", "E · Коротка стежка")
 	_build_hud()
 	Trail.enter(self)
 
@@ -190,6 +195,7 @@ func _recover_at_checkpoint() -> void:
 func _process(delta: float) -> void:
 	clock += delta
 	trials.update(fennec, delta)
+	exit_sign.set_access(trials.completed["moss_lookout"], "E · Відкрити коротку стежку")
 	camera.position.x = lerpf(camera.position.x, clampf(fennec.position.x + 54.0, 480.0, WORLD_END - 480.0), minf(delta * 6.0, 1.0))
 	backdrop.position.x = 1300.0 + (camera.position.x - 480.0) * 0.52
 	depth.follow(camera.position.x, clock)

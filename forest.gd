@@ -1,5 +1,6 @@
 extends Node2D
 
+const RouteSign = preload("res://route_sign.gd")
 const Trail = preload("res://trail_transition.gd")
 
 const Fennec = preload("res://fennec.gd")
@@ -100,8 +101,7 @@ var hint_time := 0.0
 var time := 0.0
 var status: Label
 var prompt: Label
-var roots_marker: Label
-var basin_marker: Label
+var roots_sign: RouteSign
 var roots_glow: Sprite2D
 var shaft_cover: Node2D
 var owl_hint_time := 0.0
@@ -145,6 +145,9 @@ func _ready() -> void:
 	camera.position = Vector2(last_camera_x, 270)
 	camera.make_current()
 	_build_hud()
+	roots_sign = RouteSign.place(self, fennec, ROOTS_ENTRY, "↓", "Підлісок", "Ступи у розлом", 115.0)
+	roots_sign.set_access(learned, "Потрібен подвійний стрибок")
+	RouteSign.place(self, fennec, BASIN_ENTRY, "→", "Затоплена балка", "Йди стежкою праворуч")
 	Trail.enter(self)
 	if sister_rescued:
 		message = "Сестру врятовано."
@@ -253,8 +256,6 @@ func _build_layers() -> void:
 	passage.modulate = Color("#adab92")
 	roots_glow = _image(self, _radial_glow(Color("#dba95b69")), Rect2(798, 399, 65, 65))
 	roots_glow.z_index = -1
-	roots_marker = _trail_marker(ROOTS_ENTRY + Vector2(0, -82), "↓ Підлісок")
-	basin_marker = _trail_marker(BASIN_ENTRY + Vector2(0, -64), "→ Затоплена балка")
 	var amber := _radial_glow(Color(1.0, 0.61, 0.20, 0.46))
 	var additive := CanvasItemMaterial.new()
 	additive.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
@@ -268,20 +269,6 @@ func _build_layers() -> void:
 		var mote := _image(middle, cool, Rect2(Vector2.ZERO, Vector2(9, 9)))
 		mote.material = additive
 		motes.append(mote)
-
-func _trail_marker(at: Vector2, caption: String) -> Label:
-	var marker := Label.new()
-	marker.text = caption
-	marker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	marker.position = at - Vector2(95, 10)
-	marker.custom_minimum_size.x = 190
-	marker.add_theme_font_size_override("font_size", 15)
-	marker.add_theme_color_override("font_color", Color("#f0d7a2"))
-	marker.add_theme_color_override("font_outline_color", Color("#18221d"))
-	marker.add_theme_constant_override("outline_size", 5)
-	marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(marker)
-	return marker
 
 func _radial_glow(color: Color) -> GradientTexture2D:
 	var gradient := Gradient.new()
@@ -495,8 +482,6 @@ func _process(delta: float) -> void:
 	hero_light.position = fennec.position + Vector2(0, -26)
 	hero_light.modulate.a = 0.18 + clampf((absf(fennec.velocity.x) - 255.0) / 435.0, 0.0, 1.0) * 0.26
 	roots_glow.modulate.a = 0.9 if learned else 0.32
-	roots_marker.modulate.a = 1.0 - smoothstep(120.0, 360.0, fennec.position.distance_to(ROOTS_ENTRY))
-	basin_marker.modulate.a = 1.0 - smoothstep(120.0, 360.0, fennec.position.distance_to(BASIN_ENTRY))
 	owl_hint_time = maxf(0.0, owl_hint_time - delta)
 	owl.follow_fennec(fennec.position, SHOP, delta, owl_hint_time > 0.0)
 	for index in motes.size():
@@ -584,6 +569,7 @@ func _buy_skill(index: int) -> void:
 	match index:
 		0:
 			learned = true
+			roots_sign.set_access(true)
 			if is_instance_valid(shaft_cover):
 				shaft_cover.queue_free()
 				shaft_cover = null

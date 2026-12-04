@@ -1,5 +1,7 @@
 extends Node2D
 
+const RouteSign = preload("res://route_sign.gd")
+
 const Fennec = preload("res://fennec.gd")
 const RoomSound = preload("res://room_sound.gd")
 const Controls = preload("res://game_input.gd")
@@ -19,6 +21,7 @@ const SAVE_PATH := "user://cable-station.cfg"
 
 var fennec: Fennec
 var soundscape: RoomSound
+var factory_sign: RouteSign
 var camera: Camera2D
 var backdrop: Sprite2D
 var mother: Sprite2D
@@ -66,6 +69,8 @@ func _ready() -> void:
 	camera.position = Vector2(clampf(spawn.x + 55.0, 480.0, LIMIT - 480.0), 270)
 	add_child(camera)
 	camera.make_current()
+	RouteSign.place(self, fennec, START, "←", "Затоплена балка", "E · Повернутися")
+	factory_sign = RouteSign.place(self, fennec, FACTORY_ENTRY, "→", "Завод", "E · Піти до заводу")
 	var hud := CanvasLayer.new()
 	add_child(hud)
 	var title := Label.new()
@@ -183,6 +188,7 @@ func _physics_process(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	trials.update(fennec, delta)
+	factory_sign.set_access(rescued, "Потрібно врятувати маму")
 	camera.position.x = lerpf(camera.position.x, clampf(fennec.position.x + 55.0, 480.0, LIMIT - 480.0), minf(delta * 6.0, 1.0))
 	backdrop.position.x = 650.0 + (camera.position.x - 480.0) * 0.63
 	var hint := "Піднімися з нижнього настилу на верхню галерею."
