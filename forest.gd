@@ -12,6 +12,7 @@ const WoodlandVolume = preload("res://woodland_volume.gd")
 const WoodlandGround = preload("res://woodland_ground.gd")
 const BASIN_PATH := "res://basin.tscn"
 const ROOTS_PATH := "res://understory.tscn"
+const ROOTS_GUIDANCE := "Підлісок праворуч. Спустись до арки й натисни E."
 const SAVE_PATH := "user://owl-room.cfg"
 const SPAWN := Vector2(85, 456)
 const SHOP := Vector2(405, 456)
@@ -93,6 +94,10 @@ var hint_time := 0.0
 var time := 0.0
 var status: Label
 var prompt: Label
+var roots_marker: Label
+var basin_marker: Label
+var roots_glow: Sprite2D
+var owl_hint_time := 0.0
 var catalogue: PanelContainer
 var skill_buttons: Array[Button] = []
 var message := ""
@@ -234,6 +239,10 @@ func _build_layers() -> void:
 	var passage := _image(self, _art("root-arch"), Rect2(694, 323, 190, 104))
 	passage.z_index = -2
 	passage.modulate = Color("#adab92")
+	roots_glow = _image(self, _radial_glow(Color("#dba95b69")), Rect2(752, 365, 74, 54))
+	roots_glow.z_index = -1
+	roots_marker = _trail_marker(ROOTS_ENTRY + Vector2(0, -82), "↓ Підлісок")
+	basin_marker = _trail_marker(BASIN_ENTRY + Vector2(0, -64), "→ Затоплена балка")
 	var amber := _radial_glow(Color(1.0, 0.61, 0.20, 0.46))
 	var additive := CanvasItemMaterial.new()
 	additive.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
@@ -247,6 +256,20 @@ func _build_layers() -> void:
 		var mote := _image(middle, cool, Rect2(Vector2.ZERO, Vector2(9, 9)))
 		mote.material = additive
 		motes.append(mote)
+
+func _trail_marker(at: Vector2, caption: String) -> Label:
+	var marker := Label.new()
+	marker.text = caption
+	marker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	marker.position = at - Vector2(95, 10)
+	marker.custom_minimum_size.x = 190
+	marker.add_theme_font_size_override("font_size", 15)
+	marker.add_theme_color_override("font_color", Color("#f0d7a2"))
+	marker.add_theme_color_override("font_outline_color", Color("#18221d"))
+	marker.add_theme_constant_override("outline_size", 5)
+	marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(marker)
+	return marker
 
 func _radial_glow(color: Color) -> GradientTexture2D:
 	var gradient := Gradient.new()
@@ -430,7 +453,11 @@ func _process(delta: float) -> void:
 	fog_ribbon.position.y = 315.0 + sin(time * 0.54) * 19.0
 	hero_light.position = fennec.position + Vector2(0, -26)
 	hero_light.modulate.a = 0.18 + clampf((absf(fennec.velocity.x) - 255.0) / 435.0, 0.0, 1.0) * 0.26
-	owl.follow_fennec(fennec.position, SHOP, delta)
+	roots_glow.modulate.a = 0.9 if learned else 0.32
+	roots_marker.modulate.a = 1.0 - smoothstep(120.0, 360.0, fennec.position.distance_to(ROOTS_ENTRY))
+	basin_marker.modulate.a = 1.0 - smoothstep(120.0, 360.0, fennec.position.distance_to(BASIN_ENTRY))
+	owl_hint_time = maxf(0.0, owl_hint_time - delta)
+	owl.follow_fennec(fennec.position, SHOP, delta, owl_hint_time > 0.0)
 	for index in motes.size():
 		var phase := index * 2.399
 		motes[index].position = Vector2(fposmod(index * 151.7 + time * 8.0, 2300.0),
@@ -465,8 +492,10 @@ func _process(delta: float) -> void:
 		action_hint = "E · Увійти до затопленої балки    "
 	elif fennec.position.distance_to(ROOTS_ENTRY) < 65.0:
 		action_hint = "E · Спуститися в Підлісок    " if learned else "Для Підліску потрібен подвійний стрибок.    "
+		if message == ROOTS_GUIDANCE:
+			message = ""
 	elif not crossed_gap and fennec.position.x > EAST_START.x and fennec.position.x < FAR_BANK:
-		action_hint = "Набери швидкість до краю яру. " if sprint else "Надшвидкість можна вивчити в сови. "
+		action_hint = "Набери швидкість до краю яру. " if sprint else "Для яру потрібна надшвидкість. Крамниця ліворуч. "
 	var sprint_hint := "    Shift · розгін" if sprint else ""
 	prompt.text = action_hint + message + "\nA/D або ←/→ · рух    Пробіл · стрибок" + sprint_hint + "    R · повернутися"
 
@@ -506,7 +535,8 @@ func _buy_skill(index: int) -> void:
 	match index:
 		0:
 			learned = true
-			message = "Натисни Пробіл ще раз у повітрі."
+			owl_hint_time = 3.0
+			message = ROOTS_GUIDANCE
 		1:
 			triple_jump = true
 			message = "Використай третій стрибок під високою гілкою."

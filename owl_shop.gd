@@ -37,7 +37,7 @@ func _ready() -> void:
 		_disc(pupil, 0.47, Color("#f1ddb1")).position = Vector2(-0.49, -0.57)
 		pupils.append(pupil)
 
-func follow_fennec(target_feet: Vector2, shop_entrance: Vector2, delta: float) -> void:
+func follow_fennec(target_feet: Vector2, shop_entrance: Vector2, delta: float, point_east := false) -> void:
 	var distance := target_feet.distance_to(shop_entrance)
 	if distance < WAKE_RADIUS:
 		wants_awake = true
@@ -60,6 +60,8 @@ func follow_fennec(target_feet: Vector2, shop_entrance: Vector2, delta: float) -
 	var direction := target_feet + Vector2(0, -28) - (global_position + Vector2(0, -35))
 	var desired := Vector2(clampf(direction.x / 96.0, -1.0, 1.0),
 		clampf(direction.y / 115.0, -0.75, 0.75)) if wants_awake else Vector2.ZERO
+	if point_east and wants_awake:
+		desired = Vector2(1.0, 0.12)
 	gaze = gaze.lerp(desired, minf(delta * 9.0, 1.0))
 	head.position = Vector2(gaze.x * 5.5, -35.0 + gaze.y * 2.0)
 	head.rotation = gaze.x * 0.15

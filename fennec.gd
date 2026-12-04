@@ -88,7 +88,7 @@ func _ready() -> void:
 	var progress := ConfigFile.new()
 	if progress.load("user://owl-room.cfg") == OK:
 		roar_unlocked = bool(progress.get_value("room", "roar", false))
-	if get_tree().get_meta("preview_fennec_3d", false):
+	if get_tree().get_meta("preview_fennec_3d", true):
 		set_model_preview(true)
 
 func _unhandled_input(event: InputEvent) -> void:
