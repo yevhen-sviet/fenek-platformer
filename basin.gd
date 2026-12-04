@@ -11,6 +11,7 @@ const CAGE_ART = preload("res://art/cage.png")
 const TRUNK_ART = preload("res://art/canopy-trunk.png")
 const WATER_EFFECT = preload("res://basin_water.gdshader")
 const FOREST_PATH := "res://forest.tscn"
+const STATION_PATH := "res://station.tscn"
 const SKILLS_PATH := "user://owl-room.cfg"
 const SAVE_PATH := "user://flooded-basin.cfg"
 const START := Vector2(106, 412)
@@ -50,7 +51,11 @@ func _ready() -> void:
 	_build_landscape()
 	fennec = Fennec.new()
 	add_child(fennec)
-	fennec.respawn(checkpoint)
+	var spawn := checkpoint
+	if get_tree().get_meta("return_from_station", false):
+		get_tree().remove_meta("return_from_station")
+		spawn = CABLE_POST
+	fennec.respawn(spawn)
 	var skills := ConfigFile.new()
 	if skills.load(SKILLS_PATH) == OK:
 		var double_jump := bool(skills.get_value("room", "learned", false))
@@ -59,7 +64,7 @@ func _ready() -> void:
 
 	camera = Camera2D.new()
 	add_child(camera)
-	screen_x = clampf(checkpoint.x + 45.0, 480.0, WORLD_END - 480.0)
+	screen_x = clampf(spawn.x + 45.0, 480.0, WORLD_END - 480.0)
 	camera.position = Vector2(screen_x, 270)
 	camera.make_current()
 	_build_hud()
@@ -260,6 +265,8 @@ func _process(delta: float) -> void:
 		hint = "E · Відкрити клітку"
 	elif sister_rescued and not rescue_in_progress and fennec.position.distance_to(SISTER_EXIT) < 66.0:
 		hint = "E · Подивитися, куди вказує сестра"
+	elif sister_rescued and fennec.position.distance_to(CABLE_POST) < 72.0:
+		hint = "E · Піти до канатної станції" if fennec.jump_limit >= 3 else "Для верхньої галереї вивчи потрійний стрибок у сови."
 	elif sister_rescued:
 		hint = "Другу сестру врятовано."
 	elif fennec.position.x > TRACKS.x:
@@ -294,6 +301,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		_rescue_sister()
 	elif event.is_action_pressed("interact") and sister_rescued and not rescue_in_progress and fennec.position.distance_to(SISTER_EXIT) < 66.0:
 		_point_to_cable()
+	elif event.is_action_pressed("interact") and sister_rescued and fennec.jump_limit >= 3 and fennec.position.distance_to(CABLE_POST) < 72.0:
+		scene_changing = true
+		get_viewport().set_input_as_handled()
+		get_tree().change_scene_to_file(STATION_PATH)
 
 func _save_progress() -> void:
 	var config := ConfigFile.new()
