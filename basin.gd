@@ -8,6 +8,7 @@ const RoomTrials = preload("res://room_trials.gd")
 const TrialLayouts = preload("res://room_trial_layouts.gd")
 const Controls = preload("res://game_input.gd")
 const WoodlandDepth = preload("res://woodland_depth.gd")
+const WoodlandVolume = preload("res://woodland_volume.gd")
 const WoodlandGround = preload("res://woodland_ground.gd")
 const DISTANCE = preload("res://art/flooded-basin.png")
 const DRIFTWOOD = preload("res://art/driftwood.png")
@@ -35,6 +36,7 @@ var soundscape: RoomSound
 var camera: Camera2D
 var backdrop: Sprite2D
 var depth: WoodlandDepth
+var volume: WoodlandVolume
 var moving_log: AnimatableBody2D
 var instructions: Label
 var track_light: Polygon2D
@@ -117,6 +119,9 @@ func _build_landscape() -> void:
 	depth = WoodlandDepth.new()
 	add_child(depth)
 	depth.build(true, WORLD_END)
+	volume = WoodlandVolume.new()
+	add_child(volume)
+	volume.build(true)
 
 	var surface := Polygon2D.new()
 	surface.polygon = PackedVector2Array([Vector2(-30, WATERLINE), Vector2(WORLD_END + 30.0, WATERLINE),
@@ -312,6 +317,11 @@ func _process(delta: float) -> void:
 	camera.position.y = lerpf(camera.position.y, 244.0 if hint_time > 0.0 else 270.0, minf(delta * 5.0, 1.0))
 	backdrop.position.x = 1000.0 + (screen_x - 480.0) * 0.56
 	depth.follow(screen_x, seconds)
+	volume.follow(camera.position)
+	if encounters != null:
+		var crawler := encounters.enemies[0]
+		crawler.art.visible = not volume.follow_snail(crawler.position, crawler.facing, seconds,
+			crawler.state != crawler.State.RETREATED)
 	track_light.modulate.a = 0.82 + sin(seconds * 3.0) * 0.18
 	if splash_left > 0.0:
 		splash_left = maxf(splash_left - delta, 0.0)

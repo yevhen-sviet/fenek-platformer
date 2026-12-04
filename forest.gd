@@ -8,6 +8,7 @@ const TrialLayouts = preload("res://room_trial_layouts.gd")
 const Controls = preload("res://game_input.gd")
 const OwlShop = preload("res://owl_shop.gd")
 const WoodlandDepth = preload("res://woodland_depth.gd")
+const WoodlandVolume = preload("res://woodland_volume.gd")
 const WoodlandGround = preload("res://woodland_ground.gd")
 const BASIN_PATH := "res://basin.tscn"
 const SAVE_PATH := "user://owl-room.cfg"
@@ -63,6 +64,7 @@ var camera: Camera2D
 var backdrop: Sprite2D
 var middle: Node2D
 var depth: WoodlandDepth
+var volume: WoodlandVolume
 var owl: OwlShop
 var motes: Array[Sprite2D] = []
 var fog_ribbon: Sprite2D
@@ -198,6 +200,9 @@ func _build_layers() -> void:
 	depth = WoodlandDepth.new()
 	add_child(depth)
 	depth.build(false, EAST_END)
+	volume = WoodlandVolume.new()
+	add_child(volume)
+	volume.build(false)
 	middle = Node2D.new()
 	middle.z_index = -10
 	add_child(middle)
@@ -412,6 +417,7 @@ func _process(delta: float) -> void:
 	backdrop.position.x = 680.0 + (last_camera_x - 480.0) * 0.60
 	middle.position.x = (last_camera_x - 480.0) * 0.43
 	depth.follow(last_camera_x, time)
+	volume.follow(camera.position)
 	fog_ribbon.position.y = 315.0 + sin(time * 0.54) * 19.0
 	hero_light.position = fennec.position + Vector2(0, -26)
 	hero_light.modulate.a = 0.18 + clampf((absf(fennec.velocity.x) - 255.0) / 435.0, 0.0, 1.0) * 0.26

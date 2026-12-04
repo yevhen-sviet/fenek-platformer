@@ -9,6 +9,7 @@ const ACTIONS := {
 	"sprint": [KEY_SHIFT],
 	"bite": [KEY_F],
 	"toggle_hero_model": [KEY_F3],
+	"toggle_world_volume": [KEY_F4],
 	"toggle_audio": [KEY_M],
 	"shop_close": [KEY_ESCAPE],
 	"shop_1": [KEY_1],
