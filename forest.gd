@@ -14,7 +14,7 @@ const WoodlandVolume = preload("res://woodland_volume.gd")
 const WoodlandGround = preload("res://woodland_ground.gd")
 const BASIN_PATH := "res://basin.tscn"
 const ROOTS_PATH := "res://understory.tscn"
-const ROOTS_GUIDANCE := "Доріжка до Підліску йде праворуч під коріння."
+const ROOTS_GUIDANCE := "Спуск до Підліску — у розломі праворуч від сови."
 const SAVE_PATH := "user://owl-room.cfg"
 const SPAWN := Vector2(85, 456)
 const SHOP := Vector2(405, 456)
@@ -32,7 +32,10 @@ const GAP_START := 1710.0
 const FAR_BANK := 2310.0
 const EAST_END := 2610.0
 const BASIN_ENTRY := Vector2(2530, 452)
-const ROOTS_ENTRY := Vector2(789, 420)
+const ROOTS_ENTRY := Vector2(831, 421)
+const ROOTS_RETURN := Vector2(773, 421)
+const SHAFT_LEFT := Vector2(802, 418)
+const SHAFT_RIGHT := Vector2(860, 424)
 const SHOP_SKILLS := ["Подвійний стрибок", "Потрійний стрибок", "Надшвидкість", "Рев · Q"]
 
 @export var ledges: Array[Rect2] = [
@@ -100,6 +103,7 @@ var prompt: Label
 var roots_marker: Label
 var basin_marker: Label
 var roots_glow: Sprite2D
+var shaft_cover: Node2D
 var owl_hint_time := 0.0
 var catalogue: PanelContainer
 var skill_buttons: Array[Button] = []
@@ -114,7 +118,7 @@ func _ready() -> void:
 
 	var branch_texture := _art("canopy-branch")
 	_build_canopy_supports()
-	WoodlandGround.build(self, grove_skyline, Color("#b5a893"))
+	_build_grove_ground()
 	WoodlandGround.build(self, runup_skyline, Color("#aea58e"))
 	WoodlandGround.build(self, eastern_skyline, Color("#afa990"))
 	for index in ledges.size():
@@ -132,7 +136,7 @@ func _ready() -> void:
 		spawn = BASIN_ENTRY
 	elif get_tree().get_meta("return_from_understory", false):
 		get_tree().remove_meta("return_from_understory")
-		spawn = ROOTS_ENTRY
+		spawn = ROOTS_RETURN
 	fennec.respawn(spawn)
 	_apply_skills()
 	camera = Camera2D.new()
@@ -244,12 +248,12 @@ func _build_layers() -> void:
 	owl.position = Vector2(SHOP.x - 38, 409 + OAK_ROOT_DEPTH)
 	owl.z_index = -1
 	add_child(owl)
-	var passage := _image(self, _art("parallax-roots"), Rect2(709, 362, 176, 77))
+	var passage := _image(self, _art("parallax-roots"), Rect2(706, 357, 104, 75))
 	passage.z_index = -2
 	passage.modulate = Color("#adab92")
-	roots_glow = _image(self, _radial_glow(Color("#dba95b69")), Rect2(752, 365, 74, 54))
+	roots_glow = _image(self, _radial_glow(Color("#dba95b69")), Rect2(798, 399, 65, 65))
 	roots_glow.z_index = -1
-	roots_marker = _trail_marker(ROOTS_ENTRY + Vector2(0, -82), "→ Підлісок")
+	roots_marker = _trail_marker(ROOTS_ENTRY + Vector2(0, -82), "↓ Підлісок")
 	basin_marker = _trail_marker(BASIN_ENTRY + Vector2(0, -64), "→ Затоплена балка")
 	var amber := _radial_glow(Color(1.0, 0.61, 0.20, 0.46))
 	var additive := CanvasItemMaterial.new()
@@ -290,6 +294,26 @@ func _radial_glow(color: Color) -> GradientTexture2D:
 	glow.fill_from = Vector2(0.5, 0.5)
 	glow.fill_to = Vector2(0.5, 0.0)
 	return glow
+
+func _build_grove_ground() -> void:
+	var west := PackedVector2Array()
+	var east := PackedVector2Array()
+	east.append(SHAFT_RIGHT)
+	for point in grove_skyline:
+		if point.x < SHAFT_LEFT.x:
+			west.append(point)
+		elif point.x > SHAFT_RIGHT.x:
+			east.append(point)
+	west.append(SHAFT_LEFT)
+	var tint := Color("#b5a893")
+	WoodlandGround.build(self, west, tint)
+	WoodlandGround.build(self, east, tint)
+	Trail.mark_shaft(self, ROOTS_ENTRY, 225.0)
+	if not learned:
+		shaft_cover = Node2D.new()
+		add_child(shaft_cover)
+		WoodlandGround.build(shaft_cover,
+			PackedVector2Array([SHAFT_LEFT, Vector2(826, 416), SHAFT_RIGHT]), tint)
 
 func _build_canopy_supports() -> void:
 	volume.build_playable_trunk(Vector2(640, 430), 548.0, 42.0)
@@ -485,6 +509,10 @@ func _process(delta: float) -> void:
 	if not reached and fennec.is_on_floor() and fennec.position.distance_to(LOOKOUT) < 70.0:
 		reached = true
 		_save()
+	if not leaving and learned and fennec.velocity.y > 0.0 and fennec.position.y > 526.0 and fennec.position.x > SHAFT_LEFT.x and fennec.position.x < SHAFT_RIGHT.x:
+		leaving = true
+		Trail.drop(self, ROOTS_PATH, fennec.velocity, fennec.facing)
+		return
 	if fennec.position.y > 595.0:
 		fennec.respawn(EAST_START if fennec.position.x >= EAST_START.x else SPAWN)
 	if fennec.is_on_floor() and not reached_high_branch and fennec.position.distance_to(HIGH_BRANCH) < 61.0:
@@ -501,8 +529,6 @@ func _process(delta: float) -> void:
 	if not leaving and not catalogue.visible and fennec.is_on_floor() and fennec.velocity.x > 0.0:
 		if fennec.position.x > BASIN_ENTRY.x + 42.0:
 			_travel(BASIN_PATH, &"enter_from_forest")
-		elif learned and fennec.position.x > ROOTS_ENTRY.x + 24.0 and fennec.crouched and fennec.position.distance_to(ROOTS_ENTRY) < 52.0:
-			_travel(ROOTS_PATH, &"enter_from_grove_roots")
 	var action_hint := ""
 	if fennec.position.distance_to(SHOP) < 66.0:
 		action_hint = "E · Дупло сови    "
@@ -513,7 +539,7 @@ func _process(delta: float) -> void:
 	elif fennec.position.distance_to(BASIN_ENTRY) < 78.0:
 		action_hint = "Продовжуй праворуч до Затопленої балки    "
 	elif fennec.position.distance_to(ROOTS_ENTRY) < 65.0:
-		action_hint = "S / ↓ · Пригнись і йди праворуч до Підліску    " if learned else "Для Підліску потрібен подвійний стрибок.    "
+		action_hint = "Ступи в розлом, щоб спуститися до Підліску    " if learned else "Для Підліску потрібен подвійний стрибок.    "
 		if message == ROOTS_GUIDANCE:
 			message = ""
 	elif not crossed_gap and fennec.position.x > EAST_START.x and fennec.position.x < FAR_BANK:
@@ -543,8 +569,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			_point_east()
 		elif fennec.position.distance_to(BASIN_ENTRY) < 78.0:
 			_travel(BASIN_PATH, &"enter_from_forest")
-		elif learned and fennec.position.distance_to(ROOTS_ENTRY) < 65.0:
-			_travel(ROOTS_PATH, &"enter_from_grove_roots")
 		else:
 			trials.interact(fennec)
 
@@ -560,6 +584,9 @@ func _buy_skill(index: int) -> void:
 	match index:
 		0:
 			learned = true
+			if is_instance_valid(shaft_cover):
+				shaft_cover.queue_free()
+				shaft_cover = null
 			owl_hint_time = 3.0
 			message = ROOTS_GUIDANCE
 		1:

@@ -28,6 +28,43 @@ static func travel(room: Node, destination: String, arrival: StringName) -> void
 		veil.get_parent().queue_free()
 		push_error("Trail could not load %s: %s" % [destination, error_string(result)])
 
+static func drop(room: Node, destination: String, velocity: Vector2, facing: float) -> void:
+	var tree := room.get_tree()
+	tree.set_meta(&"trail_drop_velocity", Vector2(clampf(velocity.x, -135.0, 135.0), clampf(velocity.y, 240.0, 640.0)))
+	tree.set_meta(&"trail_drop_facing", facing)
+	tree.call_deferred("change_scene_to_file", destination)
+
+static func arrive_below(fox: CharacterBody2D, spawn: Vector2) -> void:
+	var tree := fox.get_tree()
+	if not tree.has_meta(&"trail_drop_velocity"):
+		return
+	var velocity: Vector2 = tree.get_meta(&"trail_drop_velocity")
+	var facing: float = tree.get_meta(&"trail_drop_facing")
+	tree.remove_meta(&"trail_drop_velocity")
+	tree.remove_meta(&"trail_drop_facing")
+	fox.respawn(Vector2(spawn.x, -34))
+	fox.facing = facing
+	fox.velocity = velocity
+
+static func mark_shaft(room: Node, center: Vector2, floor_y: float) -> Node2D:
+	var marks := Node2D.new()
+	marks.position = center
+	marks.z_index = -1
+	room.add_child(marks)
+	var rock := Polygon2D.new()
+	rock.polygon = PackedVector2Array([Vector2(-32, 1), Vector2(-14, 14), Vector2(17, 8),
+		Vector2(33, 0), Vector2(28, floor_y), Vector2(-22, floor_y)])
+	rock.color = Color("#132b2c")
+	marks.add_child(rock)
+	for index in 5:
+		var spark := Polygon2D.new()
+		var at := Vector2(-18 + fposmod(index * 19.0, 39.0), 13 + index * 17)
+		spark.polygon = PackedVector2Array([at + Vector2(0, -2), at + Vector2(2, 0),
+			at + Vector2(0, 2), at + Vector2(-2, 0)])
+		spark.color = Color(0.68, 0.83, 0.61, 0.72 - index * 0.1)
+		marks.add_child(spark)
+	return marks
+
 static func _veil(room: Node, opacity: float) -> ColorRect:
 	var layer := CanvasLayer.new()
 	layer.layer = 20

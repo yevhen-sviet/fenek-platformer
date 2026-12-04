@@ -46,6 +46,7 @@ func _ready() -> void:
 	fennec = Fennec.new()
 	add_child(fennec)
 	fennec.respawn(START)
+	Trail.arrive_below(fennec, START)
 	var save := ConfigFile.new()
 	save.load(Trials.SAVE_PATH)
 	fennec.jump_limit = 3 if save.get_value("room", "triple_jump", false) else 2
@@ -60,7 +61,6 @@ func _ready() -> void:
 	add_child(camera)
 	camera.make_current()
 	_build_hud()
-	get_tree().remove_meta(&"enter_moss_creek")
 	Trail.enter(self)
 
 func _build_landscape() -> void:
