@@ -3,6 +3,8 @@ extends Node2D
 const Fennec = preload("res://fennec.gd")
 const Controls = preload("res://game_input.gd")
 const Ground = preload("res://woodland_ground.gd")
+const RoomTrials = preload("res://room_trials.gd")
+const TrialLayouts = preload("res://room_trial_layouts.gd")
 const PANORAMA = preload("res://art/cable-station.png")
 const GANTRY = preload("res://art/cable-gantry.png")
 const FOX = preload("res://art/sister.png")
@@ -21,6 +23,11 @@ var mother: Sprite2D
 var cage: Node2D
 var caption: Label
 var rescued := false
+var trials: RoomTrials
+var freight: Sprite2D
+var counterweight: AnimatableBody2D
+var counterweight_time := -1.0
+var ramp_open := false
 
 func _ready() -> void:
 	Controls.register()
@@ -28,6 +35,18 @@ func _ready() -> void:
 	if progress.load(SAVE_PATH) == OK:
 		rescued = bool(progress.get_value("station", "rescued", false))
 	_build_station()
+	trials = RoomTrials.new()
+	add_child(trials)
+	trials.setup(TrialLayouts.station())
+	trials.action_taken.connect(_trial_action)
+	if trials.completed["station_ramp"]:
+		_open_ramp()
+	if trials.completed["station_deck"]:
+		freight.position.x = 690.0
+	if trials.completed["station_counterweight"]:
+		counterweight_time = 0.0
+	if rescued:
+		trials.award("station_mother", HOLDING)
 	fennec = Fennec.new()
 	add_child(fennec)
 	var spawn := START
@@ -80,6 +99,13 @@ func _build_station() -> void:
 		add_child(beam)
 	_deck(Rect2(473, 374, 272, 19))
 	_deck(Rect2(575, 177, 420, 22))
+	freight = _sprite(self, _atlas(GANTRY, Rect2(290, 130, 270, 99)), Rect2(563, 353, 72, 21))
+	var pulley := _sprite(self, GANTRY, Rect2(941, 232, 171, 209))
+	pulley.z_index = -3
+	counterweight = AnimatableBody2D.new()
+	counterweight.position = Vector2(997, 363)
+	add_child(counterweight)
+	_deck(Rect2(-47, -7, 94, 14), counterweight)
 
 	mother = _sprite(self, _atlas(FOX, Rect2(67, 200, 708, 490)),
 		Rect2(HOLDING + Vector2(-32, -61), Vector2(77, 59)))
@@ -94,17 +120,37 @@ func _build_station() -> void:
 		cage.scale.x = 0.14
 		_show_mother()
 
-func _deck(rect: Rect2) -> void:
-	_sprite(self, _atlas(GANTRY, Rect2(290, 130, 270, 99)), rect)
-	var body := StaticBody2D.new()
-	body.position = rect.get_center()
+func _deck(rect: Rect2, parent: StaticBody2D = null) -> void:
+	var body := StaticBody2D.new() if parent == null else parent
+	if parent == null:
+		add_child(body)
+	var board_art := _sprite(self, _atlas(GANTRY, Rect2(290, 130, 270, 99)), rect)
+	board_art.reparent(body, false)
 	var board := RectangleShape2D.new()
 	board.size = rect.size
 	var collider := CollisionShape2D.new()
 	collider.shape = board
+	collider.position = rect.get_center()
 	collider.one_way_collision = true
 	body.add_child(collider)
-	add_child(body)
+
+func _trial_action(id: String, step_index: int) -> void:
+	if id == "station_ramp":
+		_open_ramp()
+	elif id == "station_deck" and step_index == 0:
+		create_tween().tween_property(freight, "position:x", 690.0, 0.44)
+	elif id == "station_counterweight" and step_index == 0:
+		counterweight_time = 0.0
+
+func _open_ramp() -> void:
+	if ramp_open:
+		return
+	ramp_open = true
+	var ramp := StaticBody2D.new()
+	ramp.position = Vector2(367, 418)
+	ramp.rotation = -0.21
+	add_child(ramp)
+	_deck(Rect2(-65, -7, 130, 14), ramp)
 
 func _atlas(art: Texture2D, region: Rect2) -> AtlasTexture:
 	var texture := AtlasTexture.new()
@@ -121,12 +167,16 @@ func _sprite(parent: Node, art: Texture2D, rect: Rect2) -> Sprite2D:
 	parent.add_child(sprite)
 	return sprite
 
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
+	if counterweight_time >= 0.0:
+		counterweight_time += delta
+		counterweight.position.y = 315.0 + cos(counterweight_time * 1.8) * 48.0
 	fennec.position.x = clampf(fennec.position.x, 12.0, LIMIT - 12.0)
 	if fennec.position.y > 595.0:
 		fennec.respawn(START)
 
 func _process(delta: float) -> void:
+	trials.update(fennec, delta)
 	camera.position.x = lerpf(camera.position.x, clampf(fennec.position.x + 55.0, 480.0, LIMIT - 480.0), minf(delta * 6.0, 1.0))
 	backdrop.position.x = 650.0 + (camera.position.x - 480.0) * 0.63
 	var hint := "Піднімися з нижнього настилу на верхню галерею."
@@ -137,7 +187,7 @@ func _process(delta: float) -> void:
 	elif rescued:
 		hint = "Маму врятовано. Стежка до заводу йде праворуч."
 	elif fennec.position.distance_to(HOLDING) < 64.0:
-		hint = "E · Відкрити клітку"
+		hint = "E · Відкрити клітку" if trials.progress["station_mother"] > 0 else "Спершу підніми засув ліворуч."
 	caption.text = hint + "\nA/D або ←/→ · рух    Пробіл · стрибок    R · повернутися до входу"
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -150,10 +200,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_tree().set_meta("return_from_station", true)
 		get_tree().change_scene_to_file("res://basin.tscn")
 	elif event.is_action_pressed("interact") and not rescued and fennec.position.distance_to(HOLDING) < 64.0:
-		_rescue()
+		if trials.progress["station_mother"] > 0:
+			_rescue()
 	elif event.is_action_pressed("interact") and rescued and fennec.position.distance_to(FACTORY_ENTRY) < 76.0:
 		get_viewport().set_input_as_handled()
 		get_tree().change_scene_to_file("res://factory.tscn")
+	elif event.is_action_pressed("interact"):
+		trials.interact(fennec)
 
 func _rescue() -> void:
 	rescued = true
@@ -162,6 +215,7 @@ func _rescue() -> void:
 	var result := save.save(SAVE_PATH)
 	if result != OK:
 		push_warning("Не вдалося записати порятунок: %s" % error_string(result))
+	trials.award("station_mother", HOLDING)
 	var sequence := create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	sequence.tween_property(cage, "scale:x", 0.14, 0.36)
 	sequence.tween_property(mother, "position:x", EXIT.x, 0.32)

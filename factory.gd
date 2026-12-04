@@ -3,6 +3,8 @@ extends Node2D
 const Fennec = preload("res://fennec.gd")
 const Controls = preload("res://game_input.gd")
 const Ground = preload("res://woodland_ground.gd")
+const RoomTrials = preload("res://room_trials.gd")
+const TrialLayouts = preload("res://room_trial_layouts.gd")
 const HALL = preload("res://art/factory-hall.png")
 const PUMP = preload("res://art/factory-pump.png")
 const BEAM = preload("res://art/cable-gantry.png")
@@ -25,13 +27,33 @@ var opened := [false, false]
 var stopped := false
 var clock := 0.0
 var leaving := false
+var trials: RoomTrials
+var entry_grate: StaticBody2D
+var channel_bridge := false
+var steam: Polygon2D
+var steam_active := false
+var steam_dispersed := 0.0
 
 func _ready() -> void:
 	Controls.register()
 	_load_progress()
 	_build_hall()
+	trials = RoomTrials.new()
+	add_child(trials)
+	trials.setup(TrialLayouts.factory())
+	trials.action_taken.connect(_trial_action)
+	if trials.completed["factory_entry"]:
+		_open_grate()
+	if trials.completed["factory_channel"]:
+		_lower_bridge()
+	for index in SWITCHES.size():
+		if opened[index]:
+			trials.award(_switch_trial(index), SWITCHES[index])
+	if stopped:
+		trials.award("factory_pump", PUMP_CONTROL)
 	fennec = Fennec.new()
 	add_child(fennec)
+	fennec.roared.connect(_disperse_steam)
 	fennec.respawn(START)
 	var skills := ConfigFile.new()
 	if skills.load("user://owl-room.cfg") == OK:
@@ -78,11 +100,47 @@ func _build_hall() -> void:
 	var scaffold := _sprite(BEAM, Rect2(349, 142, 288, 312), -2)
 	scaffold.modulate = Color("#89877e")
 	pump_art = _sprite(PUMP, Rect2(1096, 211, 330, 228), -1)
+	var grate_origin := Vector2(335, 438)
+	entry_grate = StaticBody2D.new()
+	entry_grate.position = grate_origin
+	add_child(entry_grate)
+	var gate_shape := RectangleShape2D.new()
+	gate_shape.size = Vector2(19, 105)
+	var gate_collider := CollisionShape2D.new()
+	gate_collider.position = Vector2(0, -52.5)
+	gate_collider.shape = gate_shape
+	entry_grate.add_child(gate_collider)
+	for x in [-8.0, 0.0, 8.0]:
+		var bar := Line2D.new()
+		bar.points = PackedVector2Array([Vector2(x, -105), Vector2(x, 0)])
+		bar.width = 3.5
+		bar.default_color = Color("#70625b")
+		entry_grate.add_child(bar)
+	steam = _poly(PackedVector2Array([Vector2(779, 438), Vector2(770, 402),
+		Vector2(789, 361), Vector2(811, 408), Vector2(806, 438)]), Color(0.75, 0.88, 0.83, 0.47), 1)
 	vapor = _poly(PackedVector2Array([Vector2(541, 460), Vector2(704, 460), Vector2(704, 620), Vector2(541, 620)]),
 		Color(0.39, 0.55, 0.12, 0.36), -8)
 	for at in SWITCHES:
 		_console(at)
 	_console(PUMP_CONTROL)
+
+func _switch_trial(index: int) -> String:
+	return "factory_upper" if index == 0 else "factory_steam"
+
+func _trial_action(id: String, _step: int) -> void:
+	if id == "factory_entry":
+		_open_grate()
+	elif id == "factory_channel":
+		_lower_bridge()
+
+func _open_grate() -> void:
+	entry_grate.collision_layer = 0
+	create_tween().tween_property(entry_grate, "position:y", 329.0, 0.52)
+
+func _lower_bridge() -> void:
+	if not channel_bridge:
+		channel_bridge = true
+		_deck(Rect2(535, 437, 175, 17))
 
 func _deck(rect: Rect2) -> void:
 	var atlas := AtlasTexture.new()
@@ -125,11 +183,19 @@ func _physics_process(_delta: float) -> void:
 	fennec.position.x = clampf(fennec.position.x, 12.0, WORLD_END - 12.0)
 	if fennec.position.y > 485.0:
 		fennec.respawn(checkpoint)
-	if fennec.is_on_floor() and fennec.position.distance_to(SWITCHES[1]) < 88.0:
+	if steam_active and absf(fennec.position.x - 793.0) < 14.0 and fennec.position.y > 392.0:
+		fennec.respawn(checkpoint)
+	if fennec.is_on_floor() and fennec.position.x > 815.0 and fennec.position.distance_to(SWITCHES[1]) < 88.0:
 		checkpoint = SWITCHES[1]
 
 func _process(delta: float) -> void:
 	clock += delta
+	trials.update(fennec, delta)
+	steam_dispersed = maxf(0.0, steam_dispersed - delta)
+	var steam_phase := fposmod(clock, 3.4)
+	steam_active = not opened[1] and steam_dispersed <= 0.0 and steam_phase >= 1.95 and steam_phase < 3.05
+	steam.visible = not opened[1] and steam_dispersed <= 0.0 and steam_phase >= 1.50 and steam_phase < 3.20
+	steam.modulate.a = 0.9 if steam_active else 0.19
 	camera.position.x = lerpf(camera.position.x, clampf(fennec.position.x + 60.0, 480.0, WORLD_END - 480.0), minf(delta * 6.0, 1.0))
 	backdrop.position.x = 568.0 + (camera.position.x - 480.0) * 0.57
 	vapor.modulate.a = move_toward(vapor.modulate.a, 0.0 if stopped else 0.69 + sin(clock * 2.4) * 0.21, delta)
@@ -146,7 +212,13 @@ func _process(delta: float) -> void:
 		for index in SWITCHES.size():
 			if fennec.position.distance_to(SWITCHES[index]) < 60.0:
 				action = "Перемикач активовано." if opened[index] else "E · Активувати перемикач"
-	hint.text = action + "\nA/D або ←/→ · рух    Пробіл · стрибок    Shift · розгін    R · до входу"
+	var roar_hint := "    Q · рев" if fennec.roar_unlocked else ""
+	hint.text = action + "\nA/D або ←/→ · рух    Пробіл · стрибок    Shift · розгін" + roar_hint + "    R · до входу"
+
+func _disperse_steam(origin: Vector2) -> void:
+	if origin.distance_to(Vector2(792, 421)) < 155.0:
+		steam_dispersed = 2.2
+		steam_active = false
 
 func _unhandled_input(event: InputEvent) -> void:
 	if leaving or event.is_echo():
@@ -173,13 +245,16 @@ func _interact() -> void:
 			stopped = true
 			_save()
 			_update_indicators()
+			trials.award("factory_pump", PUMP_CONTROL)
 		return
 	for index in SWITCHES.size():
 		if not opened[index] and fennec.position.distance_to(SWITCHES[index]) < 60.0:
 			opened[index] = true
 			_save()
 			_update_indicators()
+			trials.award(_switch_trial(index), SWITCHES[index])
 			return
+	trials.interact(fennec)
 
 func _save() -> void:
 	var file := ConfigFile.new()

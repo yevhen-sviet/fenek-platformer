@@ -1,5 +1,7 @@
 extends CharacterBody2D
 
+signal roared(origin: Vector2)
+
 const RUN_SPEED := 255.0
 const SPRINT_SPEED := 690.0
 const ACCELERATION := 2000.0
@@ -42,6 +44,9 @@ var idle: AtlasTexture
 var frames: Array[AtlasTexture] = []
 var sprite: Sprite2D
 var model_preview: ModelPreview
+var roar_unlocked := false
+var roar_cooldown := 0.0
+var roar_wave := 0.0
 
 func _ready() -> void:
 	var shape := RectangleShape2D.new()
@@ -58,10 +63,17 @@ func _ready() -> void:
 	sprite.centered = false
 	add_child(sprite)
 	_draw_pose(IDLE_POSE)
+	var progress := ConfigFile.new()
+	if progress.load("user://owl-room.cfg") == OK:
+		roar_unlocked = bool(progress.get_value("room", "roar", false))
 	if get_tree().get_meta("preview_fennec_3d", false):
 		set_model_preview(true)
 
 func _unhandled_input(event: InputEvent) -> void:
+	if roar_unlocked and roar_cooldown <= 0.0 and event.is_action_pressed("roar") and not event.is_echo():
+		roar_cooldown = 2.8
+		roar_wave = 0.45
+		roared.emit(global_position)
 	if event.is_action_pressed("toggle_hero_model") and not event.is_echo():
 		set_model_preview(sprite.visible)
 	if event.is_action_pressed("jump") and not event.is_echo():
@@ -70,6 +82,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		velocity.y = -200.0
 
 func _physics_process(delta: float) -> void:
+	roar_cooldown = maxf(0.0, roar_cooldown - delta)
+	if roar_wave > 0.0:
+		roar_wave = maxf(0.0, roar_wave - delta)
+		queue_redraw()
 	var was_grounded := is_on_floor()
 	var direction := Input.get_axis("move_left", "move_right")
 	if not is_zero_approx(direction):
@@ -154,3 +170,11 @@ func respawn(at: Vector2) -> void:
 	stride_phase = 0.0
 	landing_time = 0.0
 	_draw_pose(IDLE_POSE)
+
+func _draw() -> void:
+	if roar_wave > 0.0:
+		var phase := 1.0 - roar_wave / 0.45
+		var center := Vector2(facing * 12.0, -26.0)
+		draw_arc(center, 20.0 + phase * 101.0, -PI * 0.28 if facing > 0.0 else PI * 0.72,
+			PI * 0.28 if facing > 0.0 else PI * 1.28, 22,
+			Color(0.92, 0.77, 0.43, (1.0 - phase) * 0.85), 2.0, true)

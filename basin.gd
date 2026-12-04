@@ -2,6 +2,8 @@ extends Node2D
 
 const Fennec = preload("res://fennec.gd")
 const SisterReaction = preload("res://sister_reaction.gd")
+const RoomTrials = preload("res://room_trials.gd")
+const TrialLayouts = preload("res://room_trial_layouts.gd")
 const Controls = preload("res://game_input.gd")
 const WoodlandDepth = preload("res://woodland_depth.gd")
 const WoodlandGround = preload("res://woodland_ground.gd")
@@ -33,6 +35,8 @@ var instructions: Label
 var track_light: Polygon2D
 var checkpoint := START
 var track_found := false
+var trials: RoomTrials
+var return_log_added := false
 var sister_rescued := false
 var rescue_in_progress := false
 var hint_time := 0.0
@@ -55,6 +59,14 @@ func _ready() -> void:
 	if factory_progress.load("user://factory.cfg") == OK:
 		recovering = bool(factory_progress.get_value("factory", "stopped", false))
 	_build_landscape()
+	trials = RoomTrials.new()
+	add_child(trials)
+	trials.action_taken.connect(_trial_action)
+	trials.setup(TrialLayouts.basin())
+	if trials.completed["basin_mooring"]:
+		_release_return_log()
+	if sister_rescued:
+		trials.award("basin_cage", SHELTER)
 	fennec = Fennec.new()
 	add_child(fennec)
 	var spawn := checkpoint
@@ -180,6 +192,7 @@ func _rescue_sister() -> void:
 	rescue_in_progress = true
 	message = ""
 	_save_progress()
+	trials.award("basin_cage", SHELTER)
 	var sequence := create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	sequence.tween_property(cage, "scale:x", 0.14, 0.34)
 	sequence.tween_property(sister, "position:x", SISTER_EXIT.x, 0.33)
@@ -189,6 +202,20 @@ func _point_to_cable() -> void:
 	rescue_in_progress = false
 	hint_time = 2.6
 	sister_reaction.point(hint_time)
+
+func _trial_action(id: String, _step: int) -> void:
+	if id == "basin_mooring":
+		_release_return_log()
+	elif id == "basin_tracks":
+		track_found = true
+		message = ""
+		_save_progress()
+
+func _release_return_log() -> void:
+	if return_log_added:
+		return
+	return_log_added = true
+	_add_log(Rect2(789, 418, 99, 34))
 
 func _add_log(rect: Rect2, drifts := false) -> void:
 	var body: StaticBody2D
@@ -251,6 +278,9 @@ func _physics_process(delta: float) -> void:
 		_save_progress()
 
 func _process(delta: float) -> void:
+	trials.update(fennec, delta)
+	if fennec.is_on_floor() and fennec.position.x >= 1828.0:
+		trials.award("basin_channel", fennec.position)
 	if not rescue_in_progress:
 		var sister_home := SISTER_EXIT if sister_rescued else SHELTER + Vector2(7, -2)
 		sister_reaction.update(delta, fennec.position, sister_home, sister_rescued, CABLE_POST)
@@ -276,7 +306,7 @@ func _process(delta: float) -> void:
 		else:
 			hint = "E · Оглянути сліди" if not track_found else "Сліди другої сестри ведуть далі вздовж води."
 	elif not sister_rescued and fennec.position.distance_to(SHELTER) < 63.0:
-		hint = "E · Відкрити клітку"
+		hint = "E · Відкрити клітку" if trials.progress["basin_cage"] > 0 else "Засув на сухому боці, ліворуч від клітки."
 	elif sister_rescued and not rescue_in_progress and fennec.position.distance_to(SISTER_EXIT) < 66.0:
 		hint = "E · Подивитися, куди вказує сестра"
 	elif sister_rescued and fennec.position.distance_to(CABLE_POST) < 72.0:
@@ -307,18 +337,17 @@ func _unhandled_input(event: InputEvent) -> void:
 		scene_changing = true
 		get_tree().set_meta("return_from_basin", true)
 		get_tree().change_scene_to_file(FOREST_PATH)
-	elif event.is_action_pressed("interact") and fennec.position.distance_to(TRACKS) < 75.0:
-		track_found = true
-		message = ""
-		_save_progress()
 	elif event.is_action_pressed("interact") and not sister_rescued and fennec.position.distance_to(SHELTER) < 63.0:
-		_rescue_sister()
+		if trials.progress["basin_cage"] > 0:
+			_rescue_sister()
 	elif event.is_action_pressed("interact") and sister_rescued and not rescue_in_progress and fennec.position.distance_to(SISTER_EXIT) < 66.0:
 		_point_to_cable()
 	elif event.is_action_pressed("interact") and sister_rescued and fennec.jump_limit >= 3 and fennec.position.distance_to(CABLE_POST) < 72.0:
 		scene_changing = true
 		get_viewport().set_input_as_handled()
 		get_tree().change_scene_to_file(STATION_PATH)
+	elif event.is_action_pressed("interact"):
+		trials.interact(fennec)
 
 func _save_progress() -> void:
 	var config := ConfigFile.new()

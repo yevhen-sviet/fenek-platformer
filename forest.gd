@@ -2,6 +2,8 @@ extends Node2D
 
 const Fennec = preload("res://fennec.gd")
 const SisterReaction = preload("res://sister_reaction.gd")
+const RoomTrials = preload("res://room_trials.gd")
+const TrialLayouts = preload("res://room_trial_layouts.gd")
 const Controls = preload("res://game_input.gd")
 const OwlShop = preload("res://owl_shop.gd")
 const WoodlandDepth = preload("res://woodland_depth.gd")
@@ -14,15 +16,16 @@ const LOOKOUT := Vector2(865, 176)
 const SISTER_EXIT := Vector2(908, 176)
 const TRAIL_MARKER := Vector2(1195, 394)
 const COST := 3
-const RESCUE_REWARD := 4
+const RESCUE_REWARD := 3
 const ADVANCED_COST := 2
+const ROAR_COST := 4
 const EAST_START := Vector2(1450, 452)
 const HIGH_BRANCH := Vector2(1535, 253)
 const GAP_START := 1710.0
 const FAR_BANK := 2310.0
 const EAST_END := 2610.0
 const BASIN_ENTRY := Vector2(2530, 452)
-const SHOP_SKILLS := ["Подвійний стрибок", "Потрійний стрибок", "Надшвидкість"]
+const SHOP_SKILLS := ["Подвійний стрибок", "Потрійний стрибок", "Надшвидкість", "Рев · Q"]
 
 @export var ledges: Array[Rect2] = [
 	Rect2(500, 385, 126, 28),
@@ -63,11 +66,13 @@ var motes: Array[Sprite2D] = []
 var fog_ribbon: Sprite2D
 var hero_light: Sprite2D
 var found: Array[int] = []
-var tokens: Array[Polygon2D] = []
+var trials: RoomTrials
+var pinecone: Polygon2D
 var wallet := 0
 var learned := false
 var triple_jump := false
 var sprint := false
+var roar := false
 var reached := false
 var reached_high_branch := false
 var crossed_gap := false
@@ -100,13 +105,7 @@ func _ready() -> void:
 		_build_ledge(ledges[index], branch_texture, index in branches_grow_left)
 	_build_rescue()
 	_build_eastern_markers()
-	for index in finds.size():
-		var marker := _polygon(self, [
-			Vector2(0, -9), Vector2(6, 0), Vector2(0, 9), Vector2(-6, 0)
-		], Color("#ffe4a0"))
-		marker.position = finds[index]
-		marker.visible = index not in found
-		tokens.append(marker)
+	_build_trials()
 
 	fennec = Fennec.new()
 	add_child(fennec)
@@ -127,7 +126,41 @@ func _ready() -> void:
 	elif learned:
 		message = "До клітки на верхній гілці веде подвійний стрибок."
 	else:
-		message = "Збери три знахідки й відвідай сову."
+		message = "Виконай три задачі узлісся й відвідай сову."
+
+func _build_trials() -> void:
+	var legacy: Array[String] = []
+	var ids := ["grove_roots", "grove_leaves", "grove_hollow"]
+	for index in found:
+		if index < ids.size():
+			legacy.append(ids[index])
+	var file := ConfigFile.new()
+	file.load(SAVE_PATH)
+	if sister_rescued and not file.has_section_key("trials", "grove_canopy"):
+		legacy.append("grove_canopy")
+	trials = RoomTrials.new()
+	add_child(trials)
+	trials.wallet_changed.connect(func(balance: int) -> void: wallet = balance)
+	trials.action_taken.connect(_trial_action)
+	trials.setup(TrialLayouts.forest(), legacy)
+	pinecone = _polygon(self, [Vector2(-7, 0), Vector2(-5, -8), Vector2(0, -11),
+		Vector2(5, -8), Vector2(8, 0), Vector2(0, 3)], Color("#95714b"))
+	pinecone.position = Vector2(202, 448) if trials.completed["grove_roots"] else Vector2(152, 444)
+	if trials.completed["grove_hollow"]:
+		_open_root_shortcut()
+	if crossed_gap:
+		trials.award("grove_ravine", BASIN_ENTRY)
+
+func _trial_action(id: String, step_index: int) -> void:
+	if id == "grove_roots" and step_index == 0:
+		var roll := create_tween().set_parallel(true)
+		roll.tween_property(pinecone, "position", Vector2(202, 448), 0.42)
+		roll.tween_property(pinecone, "rotation", TAU, 0.42)
+	elif id == "grove_hollow":
+		_open_root_shortcut()
+
+func _open_root_shortcut() -> void:
+	_build_ledge(Rect2(617, 397, 131, 18), _art("canopy-branch"), false)
 
 func _art(name: String) -> Texture2D:
 	var texture: Texture2D = load("res://art/%s.png" % name)
@@ -277,6 +310,7 @@ func _rescue_sister() -> void:
 	rescue_in_progress = true
 	wallet += RESCUE_REWARD
 	_save()
+	trials.award("grove_canopy", LOOKOUT)
 	var scene := create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	scene.tween_property(cage, "scale:x", 0.14, 0.35)
 	scene.tween_property(sister, "position:x", SISTER_EXIT.x, 0.30)
@@ -333,6 +367,7 @@ func _build_hud() -> void:
 
 func _set_catalogue(open: bool) -> void:
 	catalogue.visible = open
+	trials.display.visible = not open
 	fennec.set_physics_process(not open)
 	fennec.set_process_unhandled_input(not open)
 	if open:
@@ -341,17 +376,20 @@ func _set_catalogue(open: bool) -> void:
 		_refresh_catalogue()
 
 func _refresh_catalogue() -> void:
-	var owned := [learned, triple_jump, sprint]
+	var owned := [learned, triple_jump, sprint, roar]
 	for index in skill_buttons.size():
-		var cost := COST if index == 0 else ADVANCED_COST
-		var prerequisite := index == 0 or sister_rescued
+		var cost := _skill_cost(index)
+		var prerequisite := index == 0 or (sister_rescued and (index != 3 or (sprint and triple_jump)))
 		var detail := "%d зн." % cost
 		if owned[index]:
 			detail = "вивчено"
 		elif not prerequisite:
-			detail = "після порятунку сестри"
+			detail = "після потрійного стрибка й надшвидкості" if index == 3 else "після порятунку сестри"
 		skill_buttons[index].text = "%d · %s · %s" % [index + 1, SHOP_SKILLS[index], detail]
 		skill_buttons[index].disabled = owned[index] or not prerequisite or wallet < cost
+
+func _skill_cost(index: int) -> int:
+	return [COST, ADVANCED_COST, ADVANCED_COST, ROAR_COST][index]
 
 func _process(delta: float) -> void:
 	time += delta
@@ -377,14 +415,7 @@ func _process(delta: float) -> void:
 			44.0 + fposmod(index * 73.1, 396.0) + sin(time * 0.8 + phase) * 20.0)
 		motes[index].modulate.a = 0.29 + sin(time * 1.6 + phase) * 0.19
 
-	for index in tokens.size():
-		var token := tokens[index]
-		token.position.y = finds[index].y + sin(time * 4.0 + index) * 3.0
-		if token.visible and fennec.position.distance_to(finds[index] + Vector2(0, 16)) < 25.0:
-			token.hide()
-			found.append(index)
-			wallet += 1
-			_save()
+	trials.update(fennec, delta)
 	if not reached and fennec.is_on_floor() and fennec.position.distance_to(LOOKOUT) < 70.0:
 		reached = true
 		_save()
@@ -398,13 +429,14 @@ func _process(delta: float) -> void:
 		crossed_gap = true
 		message = "Яр позаду."
 		_save()
+		trials.award("grove_ravine", fennec.position)
 	fennec.position.x = clampf(fennec.position.x, 12.0, EAST_END - 12.0)
 	status.text = "Знахідки %d   ·   Стрибок ×%d" % [wallet, fennec.jump_limit]
 	var action_hint := ""
 	if fennec.position.distance_to(SHOP) < 66.0:
 		action_hint = "E · Дупло сови    "
 	elif not sister_rescued and fennec.position.distance_to(LOOKOUT) < 55.0:
-		action_hint = "E · Відкрити клітку    "
+		action_hint = "E · Відкрити клітку    " if trials.progress["grove_canopy"] > 0 else "Засув на нижній гілці.    "
 	elif sister_rescued and not rescue_in_progress and fennec.position.distance_to(SISTER_EXIT) < 55.0:
 		action_hint = "E · Подивитися, куди вказує сестра    "
 	elif fennec.position.distance_to(BASIN_ENTRY) < 78.0:
@@ -430,17 +462,20 @@ func _unhandled_input(event: InputEvent) -> void:
 		if fennec.position.distance_to(SHOP) < 66.0:
 			_set_catalogue(true)
 		elif not sister_rescued and fennec.position.distance_to(LOOKOUT) < 55.0:
-			_rescue_sister()
+			if trials.progress["grove_canopy"] > 0:
+				_rescue_sister()
 		elif sister_rescued and not rescue_in_progress and fennec.position.distance_to(SISTER_EXIT) < 55.0:
 			_point_east()
 		elif fennec.position.distance_to(BASIN_ENTRY) < 78.0:
 			get_viewport().set_input_as_handled()
 			get_tree().change_scene_to_file(BASIN_PATH)
+		else:
+			trials.interact(fennec)
 
 func _buy_skill(index: int) -> void:
 	if not catalogue.visible or skill_buttons[index].disabled:
 		return
-	wallet -= COST if index == 0 else ADVANCED_COST
+	wallet -= _skill_cost(index)
 	match index:
 		0:
 			learned = true
@@ -451,6 +486,9 @@ func _buy_skill(index: int) -> void:
 		2:
 			sprint = true
 			message = "Затисни Shift на землі, щоб розігнатися перед яром."
+		3:
+			roar = true
+			message = "Q · Рев на мить розсіює пориви пари."
 	_apply_skills()
 	_save()
 	_refresh_catalogue()
@@ -458,14 +496,17 @@ func _buy_skill(index: int) -> void:
 func _apply_skills() -> void:
 	fennec.jump_limit = 3 if triple_jump else (2 if learned else 1)
 	fennec.sprint_unlocked = sprint
+	fennec.roar_unlocked = roar
 
 func _save() -> void:
 	var config := ConfigFile.new()
+	config.load(SAVE_PATH)
 	config.set_value("room", "wallet", wallet)
 	config.set_value("room", "found", found)
 	config.set_value("room", "learned", learned)
 	config.set_value("room", "triple_jump", triple_jump)
 	config.set_value("room", "sprint", sprint)
+	config.set_value("room", "roar", roar)
 	config.set_value("room", "reached", reached)
 	config.set_value("room", "sister_rescued", sister_rescued)
 	config.set_value("room", "reached_high_branch", reached_high_branch)
@@ -482,6 +523,7 @@ func _load_progress() -> void:
 	learned = bool(config.get_value("room", "learned", false))
 	triple_jump = bool(config.get_value("room", "triple_jump", false))
 	sprint = bool(config.get_value("room", "sprint", false))
+	roar = bool(config.get_value("room", "roar", false))
 	reached = bool(config.get_value("room", "reached", false))
 	sister_rescued = bool(config.get_value("room", "sister_rescued", false))
 	reached_high_branch = bool(config.get_value("room", "reached_high_branch", false))

@@ -11,7 +11,9 @@ const ACTIONS := {
 	"shop_close": [KEY_ESCAPE],
 	"shop_1": [KEY_1],
 	"shop_2": [KEY_2],
-	"shop_3": [KEY_3]
+	"shop_3": [KEY_3],
+	"shop_4": [KEY_4],
+	"roar": [KEY_Q]
 }
 
 static func register() -> void:
