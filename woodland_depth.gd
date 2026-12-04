@@ -14,6 +14,7 @@ var far_trees: Node2D
 var near_roots: Node2D
 var front: Node2D
 var hanging: Array[Sprite2D] = []
+var owl_ferns: Array[Sprite2D] = []
 var drifters: Array[Polygon2D] = []
 var extent := 0.0
 
@@ -38,7 +39,8 @@ func build(flooded: bool, world_width: float) -> void:
 		_place(near_roots, ROOTS, Rect2(570, 391, 553, 181), Color(0.64, 0.79, 0.78, 0.80), true)
 		_place(near_roots, ROOTS, Rect2(1580, 342, 670, 231), Color(0.59, 0.75, 0.74, 0.70))
 		_place(front, FERNS, Rect2(-146, 418, 240, 161), Color("#829287"))
-		_place(front, FERNS, Rect2(288, 489, 266, 82), Color("#85968a"), true)
+		owl_ferns.append(_place(front, FERNS, Rect2(226, 493, 250, 103), Color("#687e75"), true))
+		owl_ferns.append(_place(front, FERNS, Rect2(507, 500, 198, 83), Color("#788d75")))
 		_place(front, FERNS, Rect2(675, 472, 249, 100), Color("#84958b"))
 		_place(front, FERNS, Rect2(1190, 486, 236, 93), Color("#829386"), true)
 		_place(front, FERNS, Rect2(1715, 489, 273, 88), Color("#7d9084"))
@@ -60,6 +62,8 @@ func follow(camera_x: float, seconds: float) -> void:
 	far_trees.position.x = travel * 0.39
 	near_roots.position.x = travel * 0.19
 	front.position.x = -travel * 0.24
+	for index in owl_ferns.size():
+		owl_ferns[index].rotation = sin(seconds * 0.88 + index * 1.8) * 0.035
 	for index in hanging.size():
 		hanging[index].rotation = sin(seconds * 0.53 + index * 1.7) * 0.013
 	for index in drifters.size():

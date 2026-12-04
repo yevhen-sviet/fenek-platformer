@@ -139,11 +139,13 @@ func _physics_process(delta: float) -> void:
 	else:
 		coyote = maxf(coyote - delta, 0.0)
 
+	var air_jump_started := false
 	if jump_buffer > 0.0:
 		var ground_jump := is_on_floor() or (coyote > 0.0 and jumps_used == 0)
 		var counted_jumps := maxi(jumps_used, 1)
 		if ground_jump or counted_jumps < jump_limit:
 			jumps_used = 1 if ground_jump else counted_jumps + 1
+			air_jump_started = not ground_jump
 			velocity.y = -JUMP_SPEED
 			coyote = 0.0
 			jump_buffer = 0.0
@@ -174,7 +176,9 @@ func _physics_process(delta: float) -> void:
 		stride_phase = 0.0
 		_draw_pose(IDLE_POSE)
 	if model_preview != null and model_preview.visible:
-		model_preview.animate(delta, velocity, is_on_floor(), landing_time > 0.0, facing, idle_action, _idle_phase())
+		var floor_normal := get_floor_normal() if is_on_floor() else Vector2.UP
+		model_preview.animate(delta, velocity, is_on_floor(), landing_time > 0.0, facing,
+			floor_normal, air_jump_started, idle_action, _idle_phase())
 
 func _update_idle(delta: float, movement_requested: bool) -> void:
 	if movement_requested or not is_on_floor() or absf(velocity.x) > 20.0 or bite_wave > 0.0 or roar_wave > 0.0 or hitstun > 0.0:

@@ -232,6 +232,9 @@ func _build_layers() -> void:
 	var oak := _image(self, tree, Rect2(Vector2(SHOP.x - tree_size.x * 0.56, 470 + OAK_ROOT_DEPTH - tree_size.y), tree_size))
 	oak.z_index = -2
 	oak.modulate = Color("#c7bcb4")
+	var hollow_light := _image(self, _radial_glow(Color("#d599472a")),
+		Rect2(SHOP.x - 117, 349, 143, 125))
+	hollow_light.z_index = -1
 	owl = OwlShop.new()
 	owl.position = Vector2(SHOP.x - 38, 409 + OAK_ROOT_DEPTH)
 	owl.z_index = -1

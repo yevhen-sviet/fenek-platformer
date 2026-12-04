@@ -11,6 +11,7 @@ const CHEST := Color("#f6e8d5")
 const UPPER_LEG := 0.254
 const LOWER_LEG := 0.181
 const FOOT_HEIGHT := 0.040
+const AIR_KICK_DURATION := 0.19
 const FOOT_PHASE := [0.0, 0.49, 0.085, 0.59]
 const HEAD_ORIGIN := Vector3(0.37, 0.81, 0)
 
@@ -33,6 +34,8 @@ var landing_weight := 0.0
 var run_mix := 0.0
 var pose_initialized := false
 var feet: Array[Vector2] = []
+var floor_grade := 0.0
+var air_kick_time := 0.0
 
 func _ready() -> void:
 	viewport = SubViewport.new()
@@ -178,7 +181,7 @@ func _build_model() -> void:
 			hocks.append(hock)
 
 func animate(delta: float, motion: Vector2, grounded: bool, landing: bool, facing: float,
-		idle_action := -1, idle_phase := 0.0) -> void:
+		floor_normal: Vector2, air_jump_started: bool, idle_action := -1, idle_phase := 0.0) -> void:
 	seconds += delta
 	var speed := absf(motion.x)
 	contact_shadow.visible = grounded
@@ -191,11 +194,22 @@ func animate(delta: float, motion: Vector2, grounded: bool, landing: bool, facin
 	landing_weight = move_toward(landing_weight, 1.0 if landing else 0.0, delta * (18.0 if landing else 8.0))
 	airborne_time = 0.0 if grounded or motion.y < previous_vertical - 160.0 else airborne_time + delta
 	previous_vertical = motion.y
+	var grade_target := floor_normal.x / floor_normal.y * cos(rig.rotation.y) if grounded else 0.0
+	floor_grade = lerpf(floor_grade, clampf(grade_target, -0.5, 0.5), 1.0 - exp(-delta * 20.0))
+	if grounded:
+		air_kick_time = 0.0
+	elif air_jump_started:
+		air_kick_time = AIR_KICK_DURATION
+	else:
+		air_kick_time = maxf(0.0, air_kick_time - delta)
+	var kick_progress := 1.0 - air_kick_time / AIR_KICK_DURATION
+	var tuck := (1.0 - smoothstep(0.13, 0.56, kick_progress)) * smoothstep(0.0, 0.13, kick_progress)
+	var push := smoothstep(0.15, 0.5, kick_progress) * (1.0 - smoothstep(0.5, 1.0, kick_progress))
 	var gather := 1.0 - clampf(absf(motion.y) / 300.0, 0.0, 1.0)
 	var pelvis := -0.054 * run_mix + cos(stride) * 0.035 * run_mix - landing_weight * 0.12
-	var pitch := sin(stride + 0.4) * 0.113 * run_mix - landing_weight * 0.10
+	var pitch := sin(stride + 0.4) * 0.113 * run_mix - landing_weight * 0.10 + atan(floor_grade) * 0.72
 	if not grounded:
-		pitch = clampf(-motion.y / 1380.0, -0.31, 0.35)
+		pitch = clampf(-motion.y / 1380.0, -0.31, 0.35) - tuck * 0.30 + push * 0.10
 		pelvis = gather * 0.028
 	var weight := smoothstep(0.0, 0.19, idle_phase) * (1.0 - smoothstep(0.77, 1.0, idle_phase)) if idle_action >= 0 else 0.0
 	tongue.visible = idle_action == 1 and weight > 0.57 and sin(idle_phase * TAU * 5.0) > -0.12
@@ -236,6 +250,11 @@ func animate(delta: float, motion: Vector2, grounded: bool, landing: bool, facin
 			foot = planted.lerp(Vector2(0.52, 0.44 + sin(idle_phase * TAU * 5.0) * 0.025), weight)
 		elif idle_action == 2 and index == 3:
 			foot = planted.lerp(Vector2(-0.11, 0.57 + sin(idle_phase * TAU * 8.0) * 0.066), weight)
+		if grounded:
+			foot.y += foot.x * floor_grade
+		else:
+			var kick_x := -0.08 * tuck + 0.08 * push if front else 0.25 * tuck - 0.18 * push
+			foot += Vector2(kick_x, tuck * 0.17 - push * 0.08)
 		if not pose_initialized:
 			feet.append(foot)
 		feet[index] = feet[index].lerp(foot, blend)
