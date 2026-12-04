@@ -1,6 +1,7 @@
 extends CharacterBody2D
 
 signal roared(origin: Vector2)
+signal motion_sound(event: String, strength: float, surface: String)
 
 const RUN_SPEED := 255.0
 const SPRINT_SPEED := 690.0
@@ -47,6 +48,8 @@ var model_preview: ModelPreview
 var roar_unlocked := false
 var roar_cooldown := 0.0
 var roar_wave := 0.0
+var step_distance := 0.0
+var floor_surface := "ground"
 
 func _ready() -> void:
 	var shape := RectangleShape2D.new()
@@ -74,6 +77,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		roar_cooldown = 2.8
 		roar_wave = 0.45
 		roared.emit(global_position)
+		motion_sound.emit("roar", 1.0, floor_surface)
 	if event.is_action_pressed("toggle_hero_model") and not event.is_echo():
 		set_model_preview(sprite.visible)
 	if event.is_action_pressed("jump") and not event.is_echo():
@@ -110,10 +114,12 @@ func _physics_process(delta: float) -> void:
 			velocity.y = -JUMP_SPEED
 			coyote = 0.0
 			jump_buffer = 0.0
+			motion_sound.emit("jump", 0.85 if ground_jump else 0.63, floor_surface)
 	jump_buffer = maxf(jump_buffer - delta, 0.0)
 	velocity.y += GRAVITY * delta
 	var impact_speed := velocity.y
 	move_and_slide()
+	_play_contact_sounds(was_grounded, impact_speed, direction)
 
 	landing_time = maxf(landing_time - delta, 0.0)
 	if is_on_floor() and not was_grounded and impact_speed > 110.0:
@@ -132,6 +138,29 @@ func _physics_process(delta: float) -> void:
 		_draw_pose(IDLE_POSE)
 	if model_preview != null and model_preview.visible:
 		model_preview.animate(delta, velocity, is_on_floor(), landing_time > 0.0, facing)
+
+func _play_contact_sounds(was_grounded: bool, impact_speed: float, direction: float) -> void:
+	if not is_on_floor():
+		step_distance = 0.0
+		return
+	for index in get_slide_collision_count():
+		var contact := get_slide_collision(index)
+		if contact.get_normal().dot(up_direction) > 0.60:
+			var collider := contact.get_collider()
+			if collider != null:
+				floor_surface = str(collider.get_meta("footstep_surface", "ground"))
+			break
+	if not was_grounded and impact_speed > 135.0:
+		motion_sound.emit("land", clampf(impact_speed / 380.0, 0.58, 1.38), floor_surface)
+		step_distance = 0.0
+	elif absf(direction) > 0.01 and absf(velocity.x) > 55.0:
+		step_distance += absf(get_position_delta().x)
+		var pace := inverse_lerp(RUN_SPEED, SPRINT_SPEED, absf(velocity.x))
+		if step_distance >= lerpf(39.0, 75.0, clampf(pace, 0.0, 1.0)):
+			step_distance = 0.0
+			motion_sound.emit("step", 0.87 + clampf(pace, 0.0, 1.0) * 0.24, floor_surface)
+	else:
+		step_distance = 0.0
 
 func set_model_preview(enabled: bool) -> void:
 	if enabled and model_preview == null:
@@ -169,6 +198,7 @@ func respawn(at: Vector2) -> void:
 	coyote = 0.0
 	stride_phase = 0.0
 	landing_time = 0.0
+	step_distance = 0.0
 	_draw_pose(IDLE_POSE)
 
 func _draw() -> void:

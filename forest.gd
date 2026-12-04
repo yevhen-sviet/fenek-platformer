@@ -1,6 +1,7 @@
 extends Node2D
 
 const Fennec = preload("res://fennec.gd")
+const RoomSound = preload("res://room_sound.gd")
 const SisterReaction = preload("res://sister_reaction.gd")
 const RoomTrials = preload("res://room_trials.gd")
 const TrialLayouts = preload("res://room_trial_layouts.gd")
@@ -57,6 +58,7 @@ const SHOP_SKILLS := ["Подвійний стрибок", "Потрійний �
 ]
 
 var fennec: Fennec
+var soundscape: RoomSound
 var camera: Camera2D
 var backdrop: Sprite2D
 var middle: Node2D
@@ -109,6 +111,7 @@ func _ready() -> void:
 
 	fennec = Fennec.new()
 	add_child(fennec)
+	soundscape = RoomSound.attach(self, fennec, "forest") as RoomSound
 	var spawn := SPAWN
 	if get_tree().get_meta("return_from_basin", false):
 		get_tree().remove_meta("return_from_basin")
@@ -153,10 +156,12 @@ func _build_trials() -> void:
 
 func _trial_action(id: String, step_index: int) -> void:
 	if id == "grove_roots" and step_index == 0:
+		soundscape.play_event("leaves")
 		var roll := create_tween().set_parallel(true)
 		roll.tween_property(pinecone, "position", Vector2(202, 448), 0.42)
 		roll.tween_property(pinecone, "rotation", TAU, 0.42)
 	elif id == "grove_hollow":
+		soundscape.play_event("latch", 0.67)
 		_open_root_shortcut()
 
 func _open_root_shortcut() -> void:
@@ -258,6 +263,7 @@ func _build_ledge(rect: Rect2, texture: Texture2D, root_on_right: bool) -> void:
 	branch.flip_h = root_on_right
 	branch.modulate = Color("#c2b190")
 	var body := StaticBody2D.new()
+	body.set_meta("footstep_surface", "wood")
 	var shape := RectangleShape2D.new()
 	shape.size = rect.size
 	var collider := CollisionShape2D.new()
@@ -306,6 +312,7 @@ func _build_rescue() -> void:
 		sister.position = SISTER_EXIT + Vector2(0, -20)
 
 func _rescue_sister() -> void:
+	soundscape.play_event("latch")
 	sister_rescued = true
 	rescue_in_progress = true
 	wallet += RESCUE_REWARD

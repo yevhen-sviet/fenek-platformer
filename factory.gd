@@ -1,6 +1,7 @@
 extends Node2D
 
 const Fennec = preload("res://fennec.gd")
+const RoomSound = preload("res://room_sound.gd")
 const Controls = preload("res://game_input.gd")
 const Ground = preload("res://woodland_ground.gd")
 const RoomTrials = preload("res://room_trials.gd")
@@ -15,6 +16,7 @@ const PUMP_CONTROL := Vector2(1406, 438)
 const WORLD_END := 1580.0
 
 var fennec: Fennec
+var soundscape: RoomSound
 var camera: Camera2D
 var backdrop: Sprite2D
 var pump_art: Sprite2D
@@ -53,6 +55,7 @@ func _ready() -> void:
 		trials.award("factory_pump", PUMP_CONTROL)
 	fennec = Fennec.new()
 	add_child(fennec)
+	soundscape = RoomSound.attach(self, fennec, "quiet" if stopped else "factory") as RoomSound
 	fennec.roared.connect(_disperse_steam)
 	fennec.respawn(START)
 	var skills := ConfigFile.new()
@@ -93,7 +96,7 @@ func _build_hall() -> void:
 		var x := span.x
 		var end := span.y
 		Ground.build(self, PackedVector2Array([Vector2(x, 438), Vector2(x + 135, 438),
-			Vector2(end - 38, 438), Vector2(end, 438)]), Color("#888884"))
+			Vector2(end - 38, 438), Vector2(end, 438)]), Color("#888884"), "metal")
 
 	_deck(Rect2(355, 371, 206, 19))
 	_deck(Rect2(392, 174, 218, 19))
@@ -149,6 +152,7 @@ func _deck(rect: Rect2) -> void:
 	atlas.filter_clip = true
 	_sprite(atlas, rect)
 	var body := StaticBody2D.new()
+	body.set_meta("footstep_surface", "metal")
 	body.position = rect.get_center()
 	var collision := CollisionShape2D.new()
 	var shape := RectangleShape2D.new()
@@ -243,6 +247,8 @@ func _interact() -> void:
 			get_tree().change_scene_to_file("res://basin.tscn")
 		elif not opened.has(false):
 			stopped = true
+			soundscape.play_event("latch", 1.15)
+			soundscape.quiet_factory()
 			_save()
 			_update_indicators()
 			trials.award("factory_pump", PUMP_CONTROL)
@@ -250,6 +256,7 @@ func _interact() -> void:
 	for index in SWITCHES.size():
 		if not opened[index] and fennec.position.distance_to(SWITCHES[index]) < 60.0:
 			opened[index] = true
+			soundscape.play_event("latch", 0.81)
 			_save()
 			_update_indicators()
 			trials.award(_switch_trial(index), SWITCHES[index])

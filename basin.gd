@@ -1,6 +1,7 @@
 extends Node2D
 
 const Fennec = preload("res://fennec.gd")
+const RoomSound = preload("res://room_sound.gd")
 const SisterReaction = preload("res://sister_reaction.gd")
 const RoomTrials = preload("res://room_trials.gd")
 const TrialLayouts = preload("res://room_trial_layouts.gd")
@@ -27,6 +28,7 @@ const WORLD_END := 2790.0
 const WATERLINE := 462.0
 
 var fennec: Fennec
+var soundscape: RoomSound
 var camera: Camera2D
 var backdrop: Sprite2D
 var depth: WoodlandDepth
@@ -69,6 +71,7 @@ func _ready() -> void:
 		trials.award("basin_cage", SHELTER)
 	fennec = Fennec.new()
 	add_child(fennec)
+	soundscape = RoomSound.attach(self, fennec, "basin") as RoomSound
 	var spawn := checkpoint
 	if get_tree().get_meta("return_from_station", false):
 		get_tree().remove_meta("return_from_station")
@@ -187,6 +190,7 @@ func _build_shelter() -> void:
 		sister.position = SISTER_EXIT + Vector2(0, -20)
 
 func _rescue_sister() -> void:
+	soundscape.play_event("latch")
 	sister_rescued = true
 	track_found = true
 	rescue_in_progress = true
@@ -205,6 +209,7 @@ func _point_to_cable() -> void:
 
 func _trial_action(id: String, _step: int) -> void:
 	if id == "basin_mooring":
+		soundscape.play_event("splash", 0.64)
 		_release_return_log()
 	elif id == "basin_tracks":
 		track_found = true
@@ -225,6 +230,7 @@ func _add_log(rect: Rect2, drifts := false) -> void:
 	else:
 		body = StaticBody2D.new()
 	body.position = rect.position
+	body.set_meta("footstep_surface", "wood")
 	var board := RectangleShape2D.new()
 	board.size = Vector2(rect.size.x, 20)
 	var collider := CollisionShape2D.new()
@@ -266,6 +272,7 @@ func _physics_process(delta: float) -> void:
 	seconds += delta
 	moving_log.position = Vector2(629, 415 + sin(seconds * 1.45) * 13.0)
 	if fennec.position.y > WATERLINE + 13.0:
+		soundscape.play_event("splash")
 		splash_left = 0.48
 		splash_x = fennec.position.x
 		fennec.respawn(checkpoint)

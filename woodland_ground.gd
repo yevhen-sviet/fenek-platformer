@@ -4,11 +4,12 @@ const SOIL = preload("res://art/woodland-soil.png")
 const EDGE = preload("res://art/woodland-edge.png")
 const EDGE_BOTTOM := 620.0
 
-static func build(parent: Node2D, skyline: PackedVector2Array, tint: Color) -> void:
+static func build(parent: Node2D, skyline: PackedVector2Array, tint: Color, surface := "ground") -> void:
 	var shape := skyline.duplicate()
 	shape.append(Vector2(skyline[-1].x - 16.0, EDGE_BOTTOM))
 	shape.append(Vector2(skyline[0].x + 16.0, EDGE_BOTTOM))
 	var body := StaticBody2D.new()
+	body.set_meta("footstep_surface", surface)
 	var solid := CollisionPolygon2D.new()
 	solid.polygon = shape
 	body.add_child(solid)

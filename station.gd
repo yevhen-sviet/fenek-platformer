@@ -1,6 +1,7 @@
 extends Node2D
 
 const Fennec = preload("res://fennec.gd")
+const RoomSound = preload("res://room_sound.gd")
 const Controls = preload("res://game_input.gd")
 const Ground = preload("res://woodland_ground.gd")
 const RoomTrials = preload("res://room_trials.gd")
@@ -17,6 +18,7 @@ const LIMIT := 1250.0
 const SAVE_PATH := "user://cable-station.cfg"
 
 var fennec: Fennec
+var soundscape: RoomSound
 var camera: Camera2D
 var backdrop: Sprite2D
 var mother: Sprite2D
@@ -49,6 +51,7 @@ func _ready() -> void:
 		trials.award("station_mother", HOLDING)
 	fennec = Fennec.new()
 	add_child(fennec)
+	soundscape = RoomSound.attach(self, fennec, "station") as RoomSound
 	var spawn := START
 	if get_tree().get_meta("return_from_factory", false):
 		get_tree().remove_meta("return_from_factory")
@@ -122,6 +125,7 @@ func _build_station() -> void:
 
 func _deck(rect: Rect2, parent: StaticBody2D = null) -> void:
 	var body := StaticBody2D.new() if parent == null else parent
+	body.set_meta("footstep_surface", "wood")
 	if parent == null:
 		add_child(body)
 	var board_art := _sprite(self, _atlas(GANTRY, Rect2(290, 130, 270, 99)), rect)
@@ -136,10 +140,12 @@ func _deck(rect: Rect2, parent: StaticBody2D = null) -> void:
 
 func _trial_action(id: String, step_index: int) -> void:
 	if id == "station_ramp":
+		soundscape.play_event("latch", 0.73)
 		_open_ramp()
 	elif id == "station_deck" and step_index == 0:
 		create_tween().tween_property(freight, "position:x", 690.0, 0.44)
 	elif id == "station_counterweight" and step_index == 0:
+		soundscape.play_event("latch", 0.83)
 		counterweight_time = 0.0
 
 func _open_ramp() -> void:
@@ -209,6 +215,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		trials.interact(fennec)
 
 func _rescue() -> void:
+	soundscape.play_event("latch")
 	rescued = true
 	var save := ConfigFile.new()
 	save.set_value("station", "rescued", true)
