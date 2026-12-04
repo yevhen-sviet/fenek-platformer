@@ -18,11 +18,13 @@ const TRUNK_ART = preload("res://art/canopy-trunk.png")
 const WATER_EFFECT = preload("res://basin_water.gdshader")
 const FOREST_PATH := "res://forest.tscn"
 const STATION_PATH := "res://station.tscn"
+const ROOTS_PATH := "res://understory.tscn"
 const SKILLS_PATH := "user://owl-room.cfg"
 const SAVE_PATH := "user://flooded-basin.cfg"
 const START := Vector2(106, 412)
 const MIDPOINT := Vector2(958, 408)
 const TRACKS := Vector2(1978, 422)
+const ROOTS_EXIT := Vector2(1876, 422)
 const SHELTER := Vector2(2470, 381)
 const SISTER_EXIT := Vector2(2520, 382)
 const CABLE_POST := Vector2(2693, 374)
@@ -41,6 +43,10 @@ var moving_log: AnimatableBody2D
 var instructions: Label
 var track_light: Polygon2D
 var checkpoint := START
+var midpoint_unlocked := false
+var return_point := START
+var channel_origin_reached := false
+var roots_open := false
 var track_found := false
 var trials: RoomTrials
 var return_log_added := false
@@ -62,6 +68,9 @@ var message := ""
 func _ready() -> void:
 	Controls.register()
 	_load_progress()
+	var route_progress := ConfigFile.new()
+	if route_progress.load(RoomTrials.SAVE_PATH) == OK:
+		roots_open = bool(route_progress.get_value("trials", "roots_gate", false))
 	var factory_progress := ConfigFile.new()
 	if factory_progress.load("user://factory.cfg") == OK:
 		recovering = bool(factory_progress.get_value("factory", "stopped", false))
@@ -84,6 +93,12 @@ func _ready() -> void:
 	if get_tree().get_meta("factory_epilogue", false):
 		get_tree().remove_meta("factory_epilogue")
 		spawn = TRACKS
+	if get_tree().get_meta("enter_from_understory", false):
+		get_tree().remove_meta("enter_from_understory")
+		spawn = ROOTS_EXIT
+		return_point = ROOTS_EXIT
+		checkpoint = ROOTS_EXIT
+	channel_origin_reached = spawn.x < 1233.0
 	fennec.respawn(spawn)
 	if not recovering:
 		encounters = BasinEncounter.new()
@@ -149,6 +164,10 @@ func _build_landscape() -> void:
 		Vector2(2684, 374), Vector2(2720, 374), Vector2(2790, 398)
 	]), Color("#a2a59a"))
 	_build_shelter()
+	if roots_open:
+		var arch := _sprite(self, preload("res://art/root-arch.png"), Rect2(1787, 325, 182, 102))
+		arch.z_index = -2
+		arch.modulate = Color("#92a597")
 
 	var trail_origin := TRACKS + Vector2(-47, -1)
 	for index in 5:
@@ -294,17 +313,22 @@ func _physics_process(delta: float) -> void:
 	fennec.position.x = clampf(fennec.position.x, 12.0, WORLD_END - 12.0)
 	if not fennec.is_on_floor():
 		return
-	if checkpoint == START and fennec.position.distance_to(MIDPOINT) < 70.0:
+	if checkpoint != MIDPOINT and fennec.position.distance_to(MIDPOINT) < 70.0:
 		checkpoint = MIDPOINT
-		message = "Біля цього кореня можна відновитися."
-		_save_progress()
+		if not midpoint_unlocked:
+			midpoint_unlocked = true
+			message = "Біля цього кореня можна відновитися."
+			_save_progress()
 
 func _process(delta: float) -> void:
 	trials.update(fennec, delta)
 	if encounters != null:
 		title.text = "Затоплена балка   ·   Сили " + "●".repeat(encounters.health) + "○".repeat(BasinEncounter.MAX_HEALTH - encounters.health)
-	if fennec.is_on_floor() and fennec.position.x >= 1828.0:
-		trials.award("basin_channel", fennec.position)
+	if fennec.is_on_floor():
+		if fennec.position.x < 1233.0:
+			channel_origin_reached = true
+		elif fennec.position.x >= 1828.0 and channel_origin_reached:
+			trials.award("basin_channel", fennec.position)
 	if not rescue_in_progress:
 		var sister_home := SISTER_EXIT if sister_rescued else SHELTER + Vector2(7, -2)
 		sister_reaction.update(delta, fennec.position, sister_home, sister_rescued, CABLE_POST)
@@ -329,6 +353,8 @@ func _process(delta: float) -> void:
 	var hint := "Дістанься до слідів на протилежному березі."
 	if fennec.position.distance_to(START) < 70.0:
 		hint = "E · Повернутися на узлісся"
+	elif roots_open and fennec.position.distance_to(ROOTS_EXIT) < 59.0:
+		hint = "E · Повернутися під коріння"
 	elif fennec.position.distance_to(TRACKS) < 75.0:
 		if recovering:
 			hint = "Скиди зупинено. На воді знову видно світлі відблиски."
@@ -368,7 +394,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if scene_changing or fennec == null or event.is_echo():
 		return
 	if event.is_action_pressed("respawn"):
-		fennec.respawn(START)
+		fennec.respawn(return_point)
 		if encounters != null:
 			encounters.reset_protection()
 		message = ""
@@ -376,6 +402,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		scene_changing = true
 		get_tree().set_meta("return_from_basin", true)
 		get_tree().change_scene_to_file(FOREST_PATH)
+	elif event.is_action_pressed("interact") and roots_open and fennec.position.distance_to(ROOTS_EXIT) < 59.0:
+		scene_changing = true
+		get_viewport().set_input_as_handled()
+		get_tree().set_meta("return_from_basin_roots", true)
+		get_tree().change_scene_to_file(ROOTS_PATH)
 	elif event.is_action_pressed("interact") and not sister_rescued and fennec.position.distance_to(SHELTER) < 63.0:
 		if trials.progress["basin_cage"] > 0:
 			_rescue_sister()
@@ -390,7 +421,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _save_progress() -> void:
 	var config := ConfigFile.new()
-	config.set_value("basin", "midpoint", checkpoint == MIDPOINT)
+	config.set_value("basin", "midpoint", midpoint_unlocked)
 	config.set_value("basin", "track_found", track_found)
 	config.set_value("basin", "sister_rescued", sister_rescued)
 	var result := config.save(SAVE_PATH)
@@ -400,7 +431,8 @@ func _save_progress() -> void:
 func _load_progress() -> void:
 	var config := ConfigFile.new()
 	if config.load(SAVE_PATH) == OK:
-		if config.get_value("basin", "midpoint", false):
+		midpoint_unlocked = bool(config.get_value("basin", "midpoint", false))
+		if midpoint_unlocked:
 			checkpoint = MIDPOINT
 		track_found = bool(config.get_value("basin", "track_found", false))
 		sister_rescued = bool(config.get_value("basin", "sister_rescued", false))

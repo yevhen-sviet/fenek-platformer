@@ -11,6 +11,7 @@ const WoodlandDepth = preload("res://woodland_depth.gd")
 const WoodlandVolume = preload("res://woodland_volume.gd")
 const WoodlandGround = preload("res://woodland_ground.gd")
 const BASIN_PATH := "res://basin.tscn"
+const ROOTS_PATH := "res://understory.tscn"
 const SAVE_PATH := "user://owl-room.cfg"
 const SPAWN := Vector2(85, 456)
 const SHOP := Vector2(405, 456)
@@ -28,6 +29,7 @@ const GAP_START := 1710.0
 const FAR_BANK := 2310.0
 const EAST_END := 2610.0
 const BASIN_ENTRY := Vector2(2530, 452)
+const ROOTS_ENTRY := Vector2(789, 420)
 const SHOP_SKILLS := ["Подвійний стрибок", "Потрійний стрибок", "Надшвидкість", "Рев · Q"]
 
 @export var ledges: Array[Rect2] = [
@@ -119,6 +121,9 @@ func _ready() -> void:
 	if get_tree().get_meta("return_from_basin", false):
 		get_tree().remove_meta("return_from_basin")
 		spawn = BASIN_ENTRY
+	elif get_tree().get_meta("return_from_understory", false):
+		get_tree().remove_meta("return_from_understory")
+		spawn = ROOTS_ENTRY
 	fennec.respawn(spawn)
 	_apply_skills()
 	camera = Camera2D.new()
@@ -226,6 +231,9 @@ func _build_layers() -> void:
 	owl.position = Vector2(SHOP.x - 38, 409 + OAK_ROOT_DEPTH)
 	owl.z_index = -1
 	add_child(owl)
+	var passage := _image(self, _art("root-arch"), Rect2(694, 323, 190, 104))
+	passage.z_index = -2
+	passage.modulate = Color("#adab92")
 	var amber := _radial_glow(Color(1.0, 0.61, 0.20, 0.46))
 	var additive := CanvasItemMaterial.new()
 	additive.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
@@ -455,6 +463,8 @@ func _process(delta: float) -> void:
 		action_hint = "E · Подивитися, куди вказує сестра    "
 	elif fennec.position.distance_to(BASIN_ENTRY) < 78.0:
 		action_hint = "E · Увійти до затопленої балки    "
+	elif fennec.position.distance_to(ROOTS_ENTRY) < 65.0:
+		action_hint = "E · Спуститися в Підлісок    " if learned else "Для Підліску потрібен подвійний стрибок.    "
 	elif not crossed_gap and fennec.position.x > EAST_START.x and fennec.position.x < FAR_BANK:
 		action_hint = "Набери швидкість до краю яру. " if sprint else "Надшвидкість можна вивчити в сови. "
 	var sprint_hint := "    Shift · розгін" if sprint else ""
@@ -483,6 +493,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif fennec.position.distance_to(BASIN_ENTRY) < 78.0:
 			get_viewport().set_input_as_handled()
 			get_tree().change_scene_to_file(BASIN_PATH)
+		elif learned and fennec.position.distance_to(ROOTS_ENTRY) < 65.0:
+			get_viewport().set_input_as_handled()
+			get_tree().change_scene_to_file(ROOTS_PATH)
 		else:
 			trials.interact(fennec)
 
