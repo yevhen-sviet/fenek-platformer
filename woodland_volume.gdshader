@@ -3,6 +3,7 @@ render_mode diffuse_burley, specular_schlick_ggx;
 
 uniform bool bark = true;
 uniform bool playable_timber = false;
+uniform vec3 timber_tint = vec3(1.0);
 uniform sampler2D lichen_texture : source_color, repeat_enable, filter_linear_mipmap;
 varying vec3 grain_position;
 varying vec4 pigment;
@@ -41,7 +42,7 @@ void fragment() {
 		float grooves = smoothstep(0.13, 0.43, bark_grain);
 		vec3 bark_color = mix(vec3(0.16, 0.08, 0.039), vec3(0.46, 0.29, 0.14), grooves);
 		float moss = (1.0 - smoothstep(0.09, 0.20, pigment.r)) * smoothstep(0.38, 0.81, detail);
-		ALBEDO = mix(bark_color * (0.66 + detail * 0.52), vec3(0.26, 0.30, 0.12), moss * 0.7);
+		ALBEDO = mix(bark_color * (0.66 + detail * 0.52), vec3(0.26, 0.30, 0.12), moss * 0.7) * timber_tint;
 	}
 	ROUGHNESS = bark ? 0.90 : 0.76;
 	SPECULAR = 0.22;

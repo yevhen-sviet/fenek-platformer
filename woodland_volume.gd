@@ -20,7 +20,7 @@ var stone: ShaderMaterial
 var enabled := true
 var world_aligned := false
 
-func build(flooded: bool, playable_trees := false) -> void:
+func build(flooded: bool, playable_trees := false, add_scattered_props := true) -> void:
 	world_aligned = playable_trees
 	if DisplayServer.get_name() == "headless":
 		return
@@ -45,7 +45,7 @@ func build(flooded: bool, playable_trees := false) -> void:
 		_root_stump(Vector2(1810, 470), 1.18, 0.31)
 		_rock_cluster(Vector2(2240, 422), 0.92, -0.36)
 		_build_snail()
-	else:
+	elif add_scattered_props:
 		_rock_cluster(Vector2(139, 470), 0.75, -0.43)
 		_root_stump(Vector2(519, 470), 0.86, 0.35)
 		_rock_cluster(Vector2(974, 461), 1.04, -0.66)
@@ -72,6 +72,25 @@ func build_playable_trunk(foot: Vector2, height: float, width: float) -> void:
 		_ring(Vector3(0.09, h, 0.08), Vector2(w * 0.49, w * 0.49), BARK, MOSS)
 	], bark, 0.19)
 	_root_stump(foot + Vector2(0, 5), width / 29.0, 0.4)
+
+func tint_timber(tint: Vector3) -> void:
+	if bark != null:
+		bark.set_shader_parameter("timber_tint", tint)
+
+func build_root_support(foot: Vector2, width: float, top: Vector2) -> void:
+	if stage == null:
+		return
+	var root := _group(foot, 1.0, 0.0)
+	var crown := Vector3((top.x - foot.x) / PIXELS_PER_METER,
+		(foot.y - top.y) / PIXELS_PER_METER, 0.13)
+	var spread := width / PIXELS_PER_METER
+	_form(root, [
+		_ring(Vector3(0, -0.22, 0), Vector2(spread * 1.23, spread), BARK, MOSS),
+		_ring(crown * 0.27 + Vector3(0.10, 0.0, 0.0), Vector2(spread * 0.88, spread * 0.76), BARK, MOSS),
+		_ring(crown * 0.62 + Vector3(0.16, 0.0, 0.06), Vector2(spread * 0.63, spread * 0.62), BARK, MOSS),
+		_ring(crown, Vector2(spread * 0.50, spread * 0.46), BARK, MOSS),
+		_ring(crown + Vector3(0.17, 0.35, -0.13), Vector2(0.012, 0.019), BARK, MOSS)
+	], bark, 0.23)
 
 func build_playable_branch(rect: Rect2, root_on_right: bool) -> void:
 	if stage == null:

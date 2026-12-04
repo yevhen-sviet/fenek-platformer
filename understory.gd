@@ -9,6 +9,7 @@ const Trials = preload("res://room_trials.gd")
 const Layouts = preload("res://room_trial_layouts.gd")
 const Ground = preload("res://woodland_ground.gd")
 const Depth = preload("res://woodland_depth.gd")
+const Volume = preload("res://woodland_volume.gd")
 const PANORAMA = preload("res://art/understory.png")
 const ARCH = preload("res://art/root-arch.png")
 const BRANCH = preload("res://art/canopy-branch.png")
@@ -26,6 +27,8 @@ var soundscape: RoomSound
 var camera: Camera2D
 var backdrop: Sprite2D
 var depth: Depth
+var volume: Volume
+var branch_sprites: Array[Sprite2D] = []
 var cover: Sprite2D
 var east_gate: Node2D
 var east_gate_collider: CollisionShape2D
@@ -86,6 +89,14 @@ func _build_landscape() -> void:
 	depth = Depth.new()
 	add_child(depth)
 	depth.build(true, WORLD_END)
+	volume = Volume.new()
+	add_child(volume)
+	volume.build(false, true, false)
+	volume.tint_timber(Vector3(0.57, 0.69, 0.73))
+	volume.build_root_support(Vector2(235, 423), 23.0, Vector2(249, 349))
+	volume.build_root_support(Vector2(628, 445), 28.0, Vector2(615, 373))
+	volume.build_root_support(Vector2(1424, 436), 43.0, Vector2(1377, 276))
+	volume.build_root_support(Vector2(1438, 436), 24.0, Vector2(1450, 383))
 	_sprite(self, FERNS, Rect2(-47, 385, 166, 69), 1)
 	_sprite(self, ARCH, Rect2(442, 280, 341, 170), -4)
 	_sprite(self, ARCH, Rect2(1124, 223, 463, 213), -3).flip_h = true
@@ -106,8 +117,8 @@ func _build_landscape() -> void:
 		Vector2(1660, 420), Vector2(1715, 429), Vector2(1759, 416), Vector2(1808, 407),
 		Vector2(1892, 407), Vector2(1934, 420), Vector2(2050, 420), Vector2(2100, 414)
 	]), Color("#a5aa97"))
-	_branch(Rect2(455, 368, 163, 38))
-	_branch(Rect2(1157, 271, 222, 42))
+	_branch(Rect2(455, 368, 163, 38), true)
+	_branch(Rect2(1157, 271, 222, 42), true)
 	_sprite(self, THORNS, Rect2(902, 382, 89, 49), 1)
 	cover = _sprite(self, BRANCH, Rect2(603, 427, 70, 23), -1)
 	_build_low_root()
@@ -125,7 +136,8 @@ func _build_low_root() -> void:
 	var root := _sprite(beam, BRANCH, Rect2(-44, -25, 88, 34), 2)
 	root.modulate = Color("#bcb096")
 
-func _branch(rect: Rect2) -> StaticBody2D:
+func _branch(rect: Rect2, root_on_right := false) -> StaticBody2D:
+	volume.build_playable_branch(rect, root_on_right)
 	var art := AtlasTexture.new()
 	art.atlas = BRANCH
 	art.region = Rect2(12, 72, 2144, 611)
@@ -134,7 +146,9 @@ func _branch(rect: Rect2) -> StaticBody2D:
 	body.position = rect.position
 	body.set_meta("footstep_surface", "wood")
 	add_child(body)
-	_sprite(body, art, Rect2(0, -9, rect.size.x, rect.size.y))
+	var flat_branch := _sprite(body, art, Rect2(0, -9, rect.size.x, rect.size.y))
+	flat_branch.flip_h = root_on_right
+	branch_sprites.append(flat_branch)
 	var collider := CollisionShape2D.new()
 	var shape := RectangleShape2D.new()
 	shape.size = Vector2(rect.size.x, 20)
@@ -228,6 +242,9 @@ func _process(delta: float) -> void:
 	camera.position.x = lerpf(camera.position.x, clampf(fennec.position.x + 53.0, 480.0, WORLD_END - 480.0), minf(delta * 6.0, 1.0))
 	backdrop.position.x = 790.0 + (camera.position.x - 480.0) * 0.56
 	depth.follow(camera.position.x, time)
+	volume.follow(camera.position)
+	for fallback in branch_sprites:
+		fallback.visible = volume.stage == null or not volume.enabled
 	var hint := "Під корінням є стежка до дальнього берега балки."
 	if fennec.position.distance_to(START) < 63.0:
 		hint = "Стежка ліворуч виводить на узлісся"
@@ -235,8 +252,10 @@ func _process(delta: float) -> void:
 		hint = "Спершу дістанься засуву на верхньому корені."
 	elif fennec.position.distance_to(BASIN_GATE) < 72.0 and trials.completed["roots_gate"]:
 		hint = "Йди праворуч до дальнього берега балки"
-	elif fennec.position.x > 522.0 and fennec.position.x < 650.0 and fennec.position.y > 419.0:
-		hint = "Затисни S або ↓ і пройди під низьким коренем."
+	elif fennec.position.x > 510.0 and fennec.position.x < 660.0 and fennec.position.y > 419.0:
+		hint = "S / ↓ · Під коренем до схованки" if not trials.completed["roots_fork"] else "S / ↓ · Пройти під низьким коренем"
+	elif fennec.position.x > 415.0 and fennec.position.x < 640.0:
+		hint = "Верхній корінь — заскочи, щоб оглянути розвилку." if not trials.completed["roots_fork"] else "По верхньому кореню можна обійти низький прохід."
 	elif warning > 0.0:
 		hint = "Перестрибни колючки. Почни стрибок перед їхнім краєм."
 	caption.text = hint + "\nA/D або ←/→ · рух    Пробіл · стрибок    S / ↓ · пригнутись    E · взаємодія    R · до входу"
