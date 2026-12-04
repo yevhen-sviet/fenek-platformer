@@ -101,6 +101,7 @@ var hint_time := 0.0
 var time := 0.0
 var prompt: Label
 var coin_strip: Control
+var close_catalogue: Button
 var roots_sign: RouteSign
 var roots_glow: Sprite2D
 var shaft_cover: Node2D
@@ -425,7 +426,7 @@ func _build_hud() -> void:
 		var button := Button.new()
 		button.custom_minimum_size = Vector2(192, 46)
 		button.draw.connect(_draw_skill.bind(button, index))
-		button.focus_mode = Control.FOCUS_NONE
+		button.focus_mode = Control.FOCUS_ALL
 		button.pressed.connect(_buy_skill.bind(index))
 		entries.add_child(button)
 		skill_buttons.append(button)
@@ -435,7 +436,8 @@ func _build_hud() -> void:
 		var at := close.size * 0.5
 		close.draw_line(at + Vector2(-6, -6), at + Vector2(6, 6), Color.WHITE, 2.0, true)
 		close.draw_line(at + Vector2(-6, 6), at + Vector2(6, -6), Color.WHITE, 2.0, true))
-	close.focus_mode = Control.FOCUS_NONE
+	close.focus_mode = Control.FOCUS_ALL
+	close_catalogue = close
 	close.pressed.connect(_set_catalogue.bind(false))
 	entries.add_child(close)
 	catalogue.hide()
@@ -460,7 +462,16 @@ func _refresh_catalogue() -> void:
 		skill_buttons[index].set_meta("owned", owned[index])
 		skill_buttons[index].set_meta("locked", not prerequisite)
 		skill_buttons[index].disabled = owned[index] or not prerequisite or wallet < cost
+		skill_buttons[index].focus_mode = Control.FOCUS_NONE if skill_buttons[index].disabled else Control.FOCUS_ALL
 		skill_buttons[index].queue_redraw()
+	var focused := get_viewport().gui_get_focus_owner()
+	if focused == null or not catalogue.is_ancestor_of(focused) or (focused is Button and focused.disabled):
+		var next_button := close_catalogue
+		for button in skill_buttons:
+			if not button.disabled:
+				next_button = button
+				break
+		next_button.grab_focus()
 
 func _draw_wallet() -> void:
 	var gold := Color("#ebd29c")
@@ -549,6 +560,20 @@ func _process(delta: float) -> void:
 		if fennec.position.x > BASIN_ENTRY.x + 42.0:
 			_travel(BASIN_PATH, &"enter_from_forest")
 	prompt.visible = not catalogue.visible and fennec.position.distance_to(SHOP) < 66.0
+
+func _input(event: InputEvent) -> void:
+	if prompt == null:
+		return
+	var key_hint := ""
+	if event is InputEventKey and event.pressed or event is InputEventMouseButton and event.pressed:
+		key_hint = "E"
+	elif event is InputEventJoypadButton and event.pressed or event is InputEventJoypadMotion and absf(event.axis_value) > 0.52:
+		var device := Input.get_joy_name(event.device).to_lower()
+		key_hint = "△" if ("playstation" in device or "dualshock" in device or "dualsense" in device or "sony" in device) else "Y"
+	if not key_hint.is_empty():
+		var caption := key_hint + " · Відкрити навички"
+		if prompt.text != caption:
+			prompt.text = caption
 
 func _unhandled_input(event: InputEvent) -> void:
 	if leaving or fennec == null or event.is_echo():
