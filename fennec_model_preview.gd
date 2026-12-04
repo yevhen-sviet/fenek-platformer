@@ -8,12 +8,18 @@ const OCHRE := Color("#ba592a")
 const RUSSET := Color("#8d3e25")
 const PALE := Color("#f0dbc2")
 const CHEST := Color("#f6e8d5")
+const UPPER_LEG := 0.254
+const LOWER_LEG := 0.181
+const FOOT_HEIGHT := 0.040
+const FOOT_PHASE := [0.0, 0.49, 0.085, 0.59]
+const HEAD_ORIGIN := Vector3(0.37, 0.81, 0)
 
 var viewport: SubViewport
 var rig: Node3D
 var torso: Node3D
 var head: Node3D
 var tail: Node3D
+var tongue: MeshInstance3D
 var ears: Array[Node3D] = []
 var legs: Array[Node3D] = []
 var hocks: Array[Node3D] = []
@@ -21,6 +27,9 @@ var fur_material: StandardMaterial3D
 var contact_shadow: Sprite2D
 var stride := 0.0
 var seconds := 0.0
+var airborne_time := 0.0
+var previous_vertical := 0.0
+var landing_weight := 0.0
 
 func _ready() -> void:
 	viewport = SubViewport.new()
@@ -98,7 +107,7 @@ func _build_model() -> void:
 	var black := _material("#1d1413")
 	torso = _joint(rig, "Body", Vector3.ZERO)
 	_form(torso, "Torso and bib", [
-		_ring(Vector3(-0.63, 0.56, 0), Vector2(0.014, 0.038), RUSSET, OCHRE),
+		_ring(Vector3(-0.65, 0.69, 0), Vector2(0.031, 0.044), RUSSET, OCHRE),
 		_ring(Vector3(-0.49, 0.55, 0), Vector2(0.219, 0.207), OCHRE, PALE),
 		_ring(Vector3(-0.28, 0.57, 0), Vector2(0.195, 0.197), OCHRE, PALE),
 		_ring(Vector3(-0.02, 0.58, 0), Vector2(0.183, 0.158), OCHRE, PALE),
@@ -107,7 +116,7 @@ func _build_model() -> void:
 		_ring(Vector3(0.42, 0.84, 0), Vector2(0.095, 0.098), OCHRE, PALE)
 	], Vector3(0.35, -0.93, 0.0), 0.055)
 
-	head = _joint(torso, "Head", Vector3(0.37, 0.81, 0))
+	head = _joint(torso, "Head", HEAD_ORIGIN)
 	_form(head, "Skull and muzzle", [
 		_ring(Vector3(-0.16, 0.082, 0), Vector2(0.035, 0.044), RUSSET, OCHRE),
 		_ring(Vector3(-0.065, 0.108, 0), Vector2(0.143, 0.165), OCHRE, PALE),
@@ -117,6 +126,8 @@ func _build_model() -> void:
 		_ring(Vector3(0.389, 0.072, 0), Vector2(0.028, 0.045), PALE, CHEST)
 	], Vector3.DOWN, 0.035)
 	_ellipsoid(head, black, Vector3(0.393, 0.073, 0), Vector3(0.075, 0.059, 0.105))
+	tongue = _ellipsoid(head, _material("#b86151"), Vector3(0.362, 0.017, 0), Vector3(0.15, 0.034, 0.078), -0.22)
+	tongue.hide()
 	for side in [-1.0, 1.0]:
 		var ear := _joint(head, "Ear", Vector3(0.025 + side * 0.055, 0.20, side * 0.103))
 		ear.rotation.x = side * 0.22
@@ -134,14 +145,14 @@ func _build_model() -> void:
 		_ellipsoid(head, black, Vector3(0.19, 0.127, side * 0.164), Vector3(0.058, 0.054, 0.030))
 		_ellipsoid(head, cream, Vector3(0.201, 0.144, side * 0.176), Vector3.ONE * 0.017)
 
-	tail = _joint(torso, "Tail", Vector3(-0.55, 0.60, 0))
+	tail = _joint(torso, "Tail", Vector3(-0.57, 0.712, 0))
 	_form(tail, "Continuous brush tail", [
-		_ring(Vector3(0.045, 0, 0), Vector2(0.079, 0.074), RUSSET, PALE),
-		_ring(Vector3(-0.17, -0.09, 0), Vector2(0.114, 0.105), OCHRE, PALE),
-		_ring(Vector3(-0.37, -0.16, 0.01), Vector2(0.166, 0.145), OCHRE, PALE),
-		_ring(Vector3(-0.58, -0.183, 0.025), Vector2(0.144, 0.125), OCHRE, PALE),
-		_ring(Vector3(-0.76, -0.157, 0.051), Vector2(0.095, 0.085), PALE, CHEST),
-		_ring(Vector3(-0.86, -0.11, 0.08), Vector2(0.004, 0.006), PALE, CHEST)
+		_ring(Vector3(0.092, -0.013, 0), Vector2(0.083, 0.079), OCHRE, PALE),
+		_ring(Vector3(-0.092, -0.022, 0), Vector2(0.102, 0.096), OCHRE, PALE),
+		_ring(Vector3(-0.29, -0.081, 0.015), Vector2(0.162, 0.149), OCHRE, PALE),
+		_ring(Vector3(-0.51, -0.144, 0.040), Vector2(0.178, 0.149), OCHRE, PALE),
+		_ring(Vector3(-0.71, -0.168, 0.062), Vector2(0.126, 0.116), PALE, CHEST),
+		_ring(Vector3(-0.85, -0.128, 0.085), Vector2(0.004, 0.006), PALE, CHEST)
 	], Vector3.DOWN, 0.11)
 
 	for side in [-1.0, 1.0]:
@@ -153,7 +164,7 @@ func _build_model() -> void:
 				_ring(Vector3(-0.009 if is_front else 0.061, -0.081, 0), Vector2(0.056 if is_front else 0.103, 0.066), OCHRE, PALE),
 				_ring(Vector3(0, -0.254, 0), Vector2(0.035, 0.045), OCHRE, PALE)
 			], Vector3.FORWARD * side, 0.04)
-			var hock := _joint(leg, "Hock", Vector3(0, -0.254, 0))
+			var hock := _joint(leg, "Hock", Vector3(0, -UPPER_LEG, 0))
 			_form(hock, "Tapered lower leg", [
 				_ring(Vector3(0, 0.036, 0), Vector2(0.039, 0.046), OCHRE, PALE),
 				_ring(Vector3(-0.018, -0.061, 0), Vector2(0.031, 0.033), OCHRE, PALE),
@@ -163,34 +174,80 @@ func _build_model() -> void:
 			legs.append(leg)
 			hocks.append(hock)
 
-func animate(delta: float, motion: Vector2, grounded: bool, landing: bool, facing: float) -> void:
+func animate(delta: float, motion: Vector2, grounded: bool, landing: bool, facing: float,
+		idle_action := -1, idle_phase := 0.0) -> void:
 	seconds += delta
 	var speed := absf(motion.x)
 	contact_shadow.visible = grounded
 	var moving := grounded and speed > 30.0 and not landing
-	var run_mix := clampf(speed / 255.0, 0.0, 1.0) if moving else 0.0
-	stride = fposmod(stride + speed * delta * 0.085, TAU) if moving else 0.0
+	var run_mix := clampf(speed / 255.0, 0.35, 1.0) if moving else 0.0
+	stride = fposmod(stride + speed * delta * TAU / 109.0, TAU) if moving else 0.0
 	var turn := 0.0 if facing > 0.0 else PI
-	rig.rotation.y = lerp_angle(rig.rotation.y, turn, minf(delta * 19.0, 1.0))
-	torso.position.y = -0.075 if landing else 0.018 * sin(seconds * 3.4) + absf(sin(stride)) * 0.055 * run_mix
-	torso.rotation.z = 0.0 if grounded else clampf(-motion.y / 2200.0, -0.22, 0.24)
-	head.rotation.z = sin(stride + 0.7) * 0.08 * run_mix - torso.rotation.z * 0.45
-	tail.rotation.z = sin(seconds * 3.2 + stride) * (0.09 + 0.12 * run_mix)
-	tail.rotation.y = sin(seconds * 2.1) * 0.16
+	rig.rotation.y = lerp_angle(rig.rotation.y, turn, minf(delta * 23.0, 1.0))
+	landing_weight = move_toward(landing_weight, 1.0 if landing else 0.0, delta * (18.0 if landing else 8.0))
+	airborne_time = 0.0 if grounded or motion.y < previous_vertical - 160.0 else airborne_time + delta
+	previous_vertical = motion.y
+	var gather := 1.0 - clampf(absf(motion.y) / 300.0, 0.0, 1.0)
+	var pelvis := -0.054 * run_mix + cos(stride) * 0.035 * run_mix - landing_weight * 0.12
+	var pitch := sin(stride + 0.4) * 0.113 * run_mix - landing_weight * 0.10
+	if not grounded:
+		pitch = clampf(-motion.y / 1380.0, -0.31, 0.35)
+		pelvis = gather * 0.028
+	var weight := smoothstep(0.0, 0.19, idle_phase) * (1.0 - smoothstep(0.77, 1.0, idle_phase)) if idle_action >= 0 else 0.0
+	tongue.visible = idle_action == 1 and weight > 0.57 and sin(idle_phase * TAU * 5.0) > -0.12
+	tongue.scale.x = 0.125 + 0.046 * absf(sin(idle_phase * TAU * 5.0))
+	var groom_pitch := -0.34 if idle_action == 0 else 0.24 if idle_action == 1 else 0.40
+	var groom_drop := -0.10 if idle_action == 0 else -0.20
+	torso.position.y = pelvis + groom_drop * weight
+	torso.rotation.z = pitch + groom_pitch * weight
+	var head_shift := 0.04 if idle_action == 0 else -0.17 if idle_action == 2 else -0.045
+	head.position = HEAD_ORIGIN + Vector3(head_shift, -0.18 if idle_action == 0 else -0.073, 0) * weight
+	var gesture := -0.78 if idle_action == 0 else -0.89 if idle_action == 1 else 0.18
+	head.rotation.z = -pitch * 0.55 + sin(stride + 0.6) * 0.05 * run_mix + (gesture + sin(idle_phase * TAU * 5.0) * 0.085) * weight
+	head.rotation.y = -0.22 * weight if idle_action == 2 else 0.10 * weight * sin(idle_phase * TAU * 2.0)
+	tongue.visible = idle_action == 1 and weight > 0.85 and sin(idle_phase * TAU * 5.0) > 0.24
+	tail.rotation.z = sin(seconds * 3.1 + stride - 0.65) * (0.06 + run_mix * 0.15) - pitch * 0.42 + weight * 0.17
+	tail.rotation.y = sin(seconds * 2.1) * (0.095 + 0.055 * run_mix)
 	for index in ears.size():
-		ears[index].rotation.z = 0.16 * run_mix + sin(seconds * 3.0 + index * 0.7) * 0.025
+		ears[index].rotation.z = 0.25 * run_mix + (0.12 if not grounded else 0.0) + sin(seconds * 3.0 + index * 0.7) * 0.032
 	for index in legs.size():
-		var wave := sin(stride + (0.0 if index in [0, 3] else PI))
 		var front := index % 2 == 0
+		var hip := Vector3(0.24 if front else -0.47, 0.47, -0.143 if index < 2 else 0.143)
+		var planted := Vector2(hip.x + (0.037 if front else 0.021), FOOT_HEIGHT)
+		if idle_action == 2 and index == 3:
+			hip += Vector3(0.25, 0.18, 0.16) * weight
+		legs[index].position = hip
+		var foot := planted
 		if not grounded:
-			legs[index].rotation.z = 0.54 if front else -0.47 if motion.y < 0.0 else 0.15
-			hocks[index].rotation.z = -0.60 if motion.y < 0.0 else -0.19
+			var reaching := smoothstep(20.0, 280.0, motion.y)
+			var release := (1.0 - smoothstep(0.0, 0.25, airborne_time)) if motion.y < 0.0 else 0.0
+			var x_offset := (0.18 * release + 0.21 * reaching - 0.14 * gather) if front else (-0.23 * release - 0.12 * reaching + 0.17 * gather)
+			foot += Vector2(x_offset, 0.115 + gather * 0.15 - reaching * 0.08)
 		elif landing:
-			legs[index].rotation.z = 0.30 if front else -0.42
-			hocks[index].rotation.z = -0.42
-		else:
-			legs[index].rotation.z = wave * 0.70 * run_mix
-			hocks[index].rotation.z = -maxf(0.0, -wave) * 0.56 * run_mix
+			foot.x += (0.13 if front else -0.11) * landing_weight
+		elif moving:
+			foot += _gallop_foot(fposmod(stride / TAU + FOOT_PHASE[index], 1.0)) * run_mix
+		elif idle_action == 1 and index == 2:
+			foot = planted.lerp(Vector2(0.52, 0.44 + sin(idle_phase * TAU * 5.0) * 0.025), weight)
+		elif idle_action == 2 and index == 3:
+			foot = planted.lerp(Vector2(-0.11, 0.57 + sin(idle_phase * TAU * 8.0) * 0.066), weight)
+		_solve_leg(index, foot, front)
+
+func _gallop_foot(phase: float) -> Vector2:
+	const STANCE := 0.51
+	if phase < STANCE:
+		return Vector2(lerpf(0.23, -0.24, phase / STANCE), 0.0)
+	var swing := (phase - STANCE) / (1.0 - STANCE)
+	return Vector2(lerpf(-0.24, 0.23, smoothstep(0.0, 1.0, swing)), pow(sin(swing * PI), 1.2) * 0.135)
+
+func _solve_leg(index: int, foot: Vector2, front: bool) -> void:
+	var local := torso.transform.affine_inverse() * Vector3(foot.x, foot.y, legs[index].position.z)
+	var target := Vector2(local.x - legs[index].position.x, local.y - legs[index].position.y)
+	var distance := clampf(target.length(), absf(UPPER_LEG - LOWER_LEG) + 0.002, UPPER_LEG + LOWER_LEG - 0.004)
+	var bend := 1.0 if front else -1.0
+	var knee := bend * acos((distance * distance - UPPER_LEG * UPPER_LEG - LOWER_LEG * LOWER_LEG) / (2.0 * UPPER_LEG * LOWER_LEG))
+	legs[index].rotation.z = atan2(target.x, -target.y) - atan2(LOWER_LEG * sin(knee), UPPER_LEG + LOWER_LEG * cos(knee))
+	hocks[index].rotation.z = knee
 
 func _joint(parent: Node3D, label: String, at: Vector3) -> Node3D:
 	var part := Node3D.new()
@@ -209,7 +266,7 @@ func _form(parent: Node3D, label: String, profile: Array, accent: Vector3, textu
 	form.material_override = fur_material
 	parent.add_child(form, true)
 
-func _ellipsoid(parent: Node3D, material: StandardMaterial3D, at: Vector3, dimensions: Vector3, tilt := 0.0) -> void:
+func _ellipsoid(parent: Node3D, material: StandardMaterial3D, at: Vector3, dimensions: Vector3, tilt := 0.0) -> MeshInstance3D:
 	var instance := MeshInstance3D.new()
 	var mesh := SphereMesh.new()
 	mesh.radial_segments = 24
@@ -220,6 +277,7 @@ func _ellipsoid(parent: Node3D, material: StandardMaterial3D, at: Vector3, dimen
 	instance.scale = dimensions
 	instance.rotation.z = tilt
 	parent.add_child(instance, true)
+	return instance
 
 func _material(hex_color: String) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()

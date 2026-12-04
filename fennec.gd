@@ -16,22 +16,30 @@ const ModelPreview = preload("res://fennec_model_preview.gd")
 const MOTION_SCALE := 0.166
 const IDLE_TEXTURE = preload("res://art/fennec-natural-idle.png")
 const MOTION_TEXTURE = preload("res://art/fennec-natural-motion.png")
+const GALLOP_TEXTURE = preload("res://art/fennec-gallop.png")
+const GROOM_TEXTURE = preload("res://art/fennec-grooming.png")
 const IDLE_REGION := Rect2(130, 23, 1345, 951)
 
 # Each motion frame has an atlas region and a pivot measured from that region.
 const FRAME_REGIONS := [
-	Rect2(12, 89, 523, 281), Rect2(548, 91, 455, 294), Rect2(1025, 85, 499, 327),
-	Rect2(11, 507, 474, 461), Rect2(526, 599, 488, 318), Rect2(1017, 654, 513, 273)
+	Rect2(23, 33, 665, 431), Rect2(782, 77, 691, 380), Rect2(20, 522, 655, 467),
+	Rect2(11, 507, 474, 461), Rect2(526, 599, 488, 318), Rect2(1017, 654, 513, 273),
+	Rect2(770, 523, 738, 398)
 ]
 const FRAME_PIVOTS := [
-	Vector2(302, 274), Vector2(224, 286), Vector2(265, 320),
-	Vector2(255, 452), Vector2(254, 311), Vector2(266, 267)
+	Vector2(354, 424), Vector2(375, 370), Vector2(365, 459),
+	Vector2(255, 452), Vector2(254, 311), Vector2(266, 267), Vector2(416, 405)
 ]
-const STRIDE := [0, 1, 2, 1]
+const STRIDE := [0, 1, 2, 6]
+const GALLOP_FRAMES := [0, 1, 2, 6]
 const RISE_FRAME := 3
 const FALL_FRAME := 4
 const LAND_FRAME := 5
 const IDLE_POSE := -1
+const GROOM_REGIONS := [Rect2(11, 192, 829, 487), Rect2(867, 30, 600, 667), Rect2(1534, 76, 592, 625)]
+const GROOM_SIZES := [Vector2(89, 52), Vector2(61, 64), Vector2(61, 63)]
+const GROOM_PIVOTS := [Vector2(49, 51), Vector2(32, 63), Vector2(32, 62)]
+const GROOM_DURATIONS := [2.3, 2.45, 2.25]
 
 var jump_limit := 1
 var sprint_unlocked := false
@@ -44,6 +52,7 @@ var landing_time := 0.0
 var pose := IDLE_POSE
 var idle: AtlasTexture
 var frames: Array[AtlasTexture] = []
+var grooming: Array[AtlasTexture] = []
 var sprite: Sprite2D
 var model_preview: ModelPreview
 var roar_unlocked := false
@@ -52,6 +61,10 @@ var roar_wave := 0.0
 var bite_cooldown := 0.0
 var bite_wave := 0.0
 var hitstun := 0.0
+var idle_wait := 0.0
+var idle_elapsed := 0.0
+var idle_action := -1
+var next_idle_action := 0
 var step_distance := 0.0
 var floor_surface := "ground"
 
@@ -64,8 +77,10 @@ func _ready() -> void:
 	add_child(body_shape)
 	floor_snap_length = 6.0
 	idle = _atlas(IDLE_TEXTURE, IDLE_REGION)
-	for region in FRAME_REGIONS:
-		frames.append(_atlas(MOTION_TEXTURE, region))
+	for index in FRAME_REGIONS.size():
+		frames.append(_atlas(GALLOP_TEXTURE if index in GALLOP_FRAMES else MOTION_TEXTURE, FRAME_REGIONS[index]))
+	for region in GROOM_REGIONS:
+		grooming.append(_atlas(GROOM_TEXTURE, region))
 	sprite = Sprite2D.new()
 	sprite.centered = false
 	add_child(sprite)
@@ -138,6 +153,7 @@ func _physics_process(delta: float) -> void:
 	var impact_speed := velocity.y
 	move_and_slide()
 	_play_contact_sounds(was_grounded, impact_speed, direction)
+	_update_idle(delta, absf(direction) > 0.01)
 
 	landing_time = maxf(landing_time - delta, 0.0)
 	if is_on_floor() and not was_grounded and impact_speed > 110.0:
@@ -145,17 +161,42 @@ func _physics_process(delta: float) -> void:
 	if not is_on_floor():
 		landing_time = 0.0
 		stride_phase = 0.0
-		_draw_pose(RISE_FRAME if velocity.y < 0.0 else FALL_FRAME)
+		if absf(velocity.y) < 44.0 and absf(velocity.x) >= 70.0:
+			_draw_pose(6)
+		else:
+			_draw_pose(RISE_FRAME if velocity.y < 0.0 else FALL_FRAME)
 	elif landing_time > 0.0:
 		_draw_pose(LAND_FRAME)
 	elif absf(velocity.x) > 30.0:
-		stride_phase = fposmod(stride_phase + absf(velocity.x) * delta / 24.0, STRIDE.size())
+		stride_phase = fposmod(stride_phase + absf(velocity.x) * delta / 26.0, STRIDE.size())
 		_draw_pose(STRIDE[int(stride_phase)])
 	else:
 		stride_phase = 0.0
 		_draw_pose(IDLE_POSE)
 	if model_preview != null and model_preview.visible:
-		model_preview.animate(delta, velocity, is_on_floor(), landing_time > 0.0, facing)
+		model_preview.animate(delta, velocity, is_on_floor(), landing_time > 0.0, facing, idle_action, _idle_phase())
+
+func _update_idle(delta: float, movement_requested: bool) -> void:
+	if movement_requested or not is_on_floor() or absf(velocity.x) > 20.0 or bite_wave > 0.0 or roar_wave > 0.0 or hitstun > 0.0:
+		_clear_idle()
+	elif idle_action < 0:
+		idle_wait += delta
+		if idle_wait >= 4.1:
+			idle_action = next_idle_action
+			next_idle_action = (next_idle_action + 1) % GROOM_DURATIONS.size()
+			idle_elapsed = 0.0
+	else:
+		idle_elapsed += delta
+		if idle_elapsed >= GROOM_DURATIONS[idle_action]:
+			_clear_idle()
+
+func _clear_idle() -> void:
+	idle_wait = 0.0
+	idle_elapsed = 0.0
+	idle_action = -1
+
+func _idle_phase() -> float:
+	return idle_elapsed / GROOM_DURATIONS[idle_action] if idle_action >= 0 else 0.0
 
 func _play_contact_sounds(was_grounded: bool, impact_speed: float, direction: float) -> void:
 	if not is_on_floor():
@@ -199,13 +240,22 @@ func _atlas(texture: Texture2D, region: Rect2) -> AtlasTexture:
 
 func _draw_pose(frame: int) -> void:
 	pose = frame
+	sprite.rotation = 0.0
 	if frame == IDLE_POSE:
-		sprite.texture = idle
-		sprite.scale = Vector2(85.0 / IDLE_REGION.size.x * facing, 60.0 / IDLE_REGION.size.y)
-		sprite.position = Vector2(-48.0 * facing, -60.0)
+		var phase := _idle_phase()
+		if idle_action >= 0 and phase >= 0.10 and phase <= 0.90:
+			sprite.texture = grooming[idle_action]
+			var pulse := sin(phase * TAU * (8.0 if idle_action == 2 else 4.0))
+			sprite.scale = (GROOM_SIZES[idle_action] + Vector2(0, pulse * 1.35)) / sprite.texture.get_size() * Vector2(facing, 1)
+			sprite.position = -GROOM_PIVOTS[idle_action] * Vector2(facing, 1) + Vector2(0, -pulse * 1.35)
+			sprite.rotation = facing * pulse * (0.023 if idle_action == 2 else 0.017)
+		else:
+			sprite.texture = idle
+			sprite.scale = Vector2(85.0 / IDLE_REGION.size.x * facing, 60.0 / IDLE_REGION.size.y)
+			sprite.position = Vector2(-48.0 * facing, -60.0)
 	else:
 		sprite.texture = frames[frame]
-		sprite.scale = Vector2(facing, 1.0) * MOTION_SCALE
+		sprite.scale = Vector2(facing, 1.0) * (0.125 if frame in GALLOP_FRAMES else MOTION_SCALE)
 		sprite.position = -FRAME_PIVOTS[frame] * sprite.scale
 
 func respawn(at: Vector2) -> void:
@@ -217,6 +267,7 @@ func respawn(at: Vector2) -> void:
 	stride_phase = 0.0
 	landing_time = 0.0
 	step_distance = 0.0
+	_clear_idle()
 	hitstun = 0.0
 	_draw_pose(IDLE_POSE)
 

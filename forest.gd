@@ -14,6 +14,7 @@ const BASIN_PATH := "res://basin.tscn"
 const SAVE_PATH := "user://owl-room.cfg"
 const SPAWN := Vector2(85, 456)
 const SHOP := Vector2(405, 456)
+const OAK_ROOT_DEPTH := 36.0
 const LOOKOUT := Vector2(865, 176)
 const SISTER_EXIT := Vector2(908, 176)
 const TRAIL_MARKER := Vector2(1195, 394)
@@ -218,11 +219,11 @@ func _build_layers() -> void:
 	fog_ribbon = _image(middle, mist, Rect2(-100, 240, 2110, 155))
 	var tree := _art("hollow-oak")
 	var tree_size := Vector2(530, 530) * tree.get_size() / maxf(tree.get_width(), tree.get_height())
-	var oak := _image(self, tree, Rect2(Vector2(SHOP.x - tree_size.x * 0.56, 470 - tree_size.y), tree_size))
+	var oak := _image(self, tree, Rect2(Vector2(SHOP.x - tree_size.x * 0.56, 470 + OAK_ROOT_DEPTH - tree_size.y), tree_size))
 	oak.z_index = -2
 	oak.modulate = Color("#c7bcb4")
 	owl = OwlShop.new()
-	owl.position = Vector2(SHOP.x - 38, 409)
+	owl.position = Vector2(SHOP.x - 38, 409 + OAK_ROOT_DEPTH)
 	owl.z_index = -1
 	add_child(owl)
 	var amber := _radial_glow(Color(1.0, 0.61, 0.20, 0.46))
