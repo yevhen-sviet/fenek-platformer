@@ -1,6 +1,7 @@
 extends Node2D
 
 const Fennec = preload("res://fennec.gd")
+const SisterReaction = preload("res://sister_reaction.gd")
 const Controls = preload("res://game_input.gd")
 const WoodlandDepth = preload("res://woodland_depth.gd")
 const WoodlandGround = preload("res://woodland_ground.gd")
@@ -37,6 +38,7 @@ var rescue_in_progress := false
 var hint_time := 0.0
 var recovering := false
 var sister: Sprite2D
+var sister_reaction: SisterReaction
 var cage: Node2D
 var pointing_pose: AtlasTexture
 var scene_changing := false
@@ -149,6 +151,7 @@ func _build_shelter() -> void:
 	sister = _sprite(self, waiting, Rect2(SHELTER + Vector2(-22, -42), Vector2(58, 40)))
 	sister.modulate = Color("#dbbcb1")
 	sister.z_index = 1
+	sister_reaction = SisterReaction.new(sister, waiting, pointing_pose, 2.0)
 	cage = Node2D.new()
 	cage.position = SHELTER + Vector2(-34, 0)
 	cage.z_index = 2
@@ -169,12 +172,7 @@ func _build_shelter() -> void:
 	add_child(cable)
 	if sister_rescued:
 		cage.scale.x = 0.14
-		_show_point()
-
-func _show_point() -> void:
-	sister.texture = pointing_pose
-	sister.scale = Vector2(76, 48) / pointing_pose.get_size()
-	sister.position = SISTER_EXIT + Vector2(0, -24)
+		sister.position = SISTER_EXIT + Vector2(0, -20)
 
 func _rescue_sister() -> void:
 	sister_rescued = true
@@ -185,12 +183,12 @@ func _rescue_sister() -> void:
 	var sequence := create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	sequence.tween_property(cage, "scale:x", 0.14, 0.34)
 	sequence.tween_property(sister, "position:x", SISTER_EXIT.x, 0.33)
-	sequence.tween_callback(_show_point)
 	sequence.tween_callback(_point_to_cable)
 
 func _point_to_cable() -> void:
 	rescue_in_progress = false
 	hint_time = 2.6
+	sister_reaction.point(hint_time)
 
 func _add_log(rect: Rect2, drifts := false) -> void:
 	var body: StaticBody2D
@@ -253,6 +251,9 @@ func _physics_process(delta: float) -> void:
 		_save_progress()
 
 func _process(delta: float) -> void:
+	if not rescue_in_progress:
+		var sister_home := SISTER_EXIT if sister_rescued else SHELTER + Vector2(7, -2)
+		sister_reaction.update(delta, fennec.position, sister_home, sister_rescued, CABLE_POST)
 	hint_time = maxf(hint_time - delta, 0.0)
 	var target := fennec.position.x + 65.0
 	if hint_time > 0.0:

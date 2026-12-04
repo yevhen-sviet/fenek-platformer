@@ -1,6 +1,7 @@
 extends Node2D
 
 const Fennec = preload("res://fennec.gd")
+const SisterReaction = preload("res://sister_reaction.gd")
 const Controls = preload("res://game_input.gd")
 const OwlShop = preload("res://owl_shop.gd")
 const WoodlandDepth = preload("res://woodland_depth.gd")
@@ -72,6 +73,7 @@ var reached_high_branch := false
 var crossed_gap := false
 var sister_rescued := false
 var sister: Sprite2D
+var sister_reaction: SisterReaction
 var cage: Node2D
 var pointing_texture: AtlasTexture
 var rescue_in_progress := false
@@ -254,6 +256,7 @@ func _build_rescue() -> void:
 	pointing_texture = _sister_frame(Rect2(1175, 40, 985, 625))
 	sister = _image(self, seated, Rect2(LOOKOUT.x - 20, LOOKOUT.y - 44, 58, 40))
 	sister.z_index = 1
+	sister_reaction = SisterReaction.new(sister, seated, pointing_texture, 6.0)
 	cage = Node2D.new()
 	cage.position = LOOKOUT + Vector2(-32, 0)
 	cage.z_index = 2
@@ -267,12 +270,7 @@ func _build_rescue() -> void:
 		Vector2(25, -20), Vector2(1, -23)], Color("#ca934d"))
 	if sister_rescued:
 		cage.scale.x = 0.14
-		_show_pointing_pose()
-
-func _show_pointing_pose() -> void:
-	sister.texture = pointing_texture
-	sister.scale = Vector2(76, 48) / pointing_texture.get_size()
-	sister.position = SISTER_EXIT + Vector2(0, -24)
+		sister.position = SISTER_EXIT + Vector2(0, -20)
 
 func _rescue_sister() -> void:
 	sister_rescued = true
@@ -282,12 +280,12 @@ func _rescue_sister() -> void:
 	var scene := create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	scene.tween_property(cage, "scale:x", 0.14, 0.35)
 	scene.tween_property(sister, "position:x", SISTER_EXIT.x, 0.30)
-	scene.tween_callback(_show_pointing_pose)
 	scene.tween_callback(_point_east)
 
 func _point_east() -> void:
 	rescue_in_progress = false
 	hint_time = 2.4
+	sister_reaction.point(hint_time)
 	message = "Сестру врятовано."
 
 func _build_hud() -> void:
@@ -357,6 +355,9 @@ func _refresh_catalogue() -> void:
 
 func _process(delta: float) -> void:
 	time += delta
+	if not rescue_in_progress:
+		var sister_home := SISTER_EXIT if sister_rescued else LOOKOUT + Vector2(9, -4)
+		sister_reaction.update(delta, fennec.position, sister_home, sister_rescued, TRAIL_MARKER)
 	hint_time = maxf(hint_time - delta, 0.0)
 	var camera_target := fennec.position.x + 45.0
 	if hint_time > 0.0:
