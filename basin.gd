@@ -6,6 +6,9 @@ const WoodlandDepth = preload("res://woodland_depth.gd")
 const WoodlandGround = preload("res://woodland_ground.gd")
 const DISTANCE = preload("res://art/flooded-basin.png")
 const DRIFTWOOD = preload("res://art/driftwood.png")
+const SISTER_ART = preload("res://art/sister.png")
+const CAGE_ART = preload("res://art/cage.png")
+const TRUNK_ART = preload("res://art/canopy-trunk.png")
 const WATER_EFFECT = preload("res://basin_water.gdshader")
 const FOREST_PATH := "res://forest.tscn"
 const SKILLS_PATH := "user://owl-room.cfg"
@@ -13,7 +16,10 @@ const SAVE_PATH := "user://flooded-basin.cfg"
 const START := Vector2(106, 412)
 const MIDPOINT := Vector2(958, 408)
 const TRACKS := Vector2(1978, 422)
-const WORLD_END := 2130.0
+const SHELTER := Vector2(2470, 381)
+const SISTER_EXIT := Vector2(2520, 382)
+const CABLE_POST := Vector2(2693, 374)
+const WORLD_END := 2790.0
 const WATERLINE := 462.0
 
 var fennec: Fennec
@@ -25,6 +31,12 @@ var instructions: Label
 var track_light: Polygon2D
 var checkpoint := START
 var track_found := false
+var sister_rescued := false
+var rescue_in_progress := false
+var hint_time := 0.0
+var sister: Sprite2D
+var cage: Node2D
+var pointing_pose: AtlasTexture
 var scene_changing := false
 var seconds := 0.0
 var splash_left := 0.0
@@ -61,7 +73,7 @@ func _sprite(parent: Node, texture: Texture2D, box: Rect2) -> Sprite2D:
 	return sprite
 
 func _build_landscape() -> void:
-	backdrop = _sprite(self, DISTANCE, Rect2(-160, -45, 2020, 640))
+	backdrop = _sprite(self, DISTANCE, Rect2(-160, -45, 2330, 640))
 	backdrop.z_index = -20
 	depth = WoodlandDepth.new()
 	add_child(depth)
@@ -87,8 +99,11 @@ func _build_landscape() -> void:
 	WoodlandGround.build(self, PackedVector2Array([
 		Vector2(1828, 422), Vector2(1889, 422), Vector2(1924, 413), Vector2(1951, 418),
 		Vector2(1965, 422), Vector2(1995, 422), Vector2(2041, 408), Vector2(2076, 389),
-		Vector2(2130, 383)
+		Vector2(2130, 383), Vector2(2198, 406), Vector2(2251, 414), Vector2(2314, 400),
+		Vector2(2380, 381), Vector2(2530, 381), Vector2(2582, 396), Vector2(2637, 393),
+		Vector2(2684, 374), Vector2(2720, 374), Vector2(2790, 398)
 	]), Color("#a2a59a"))
+	_build_shelter()
 
 	var trail_origin := TRACKS + Vector2(-47, -1)
 	for index in 5:
@@ -102,6 +117,65 @@ func _build_landscape() -> void:
 		add_child(print_shape)
 		if index == 4:
 			track_light = print_shape
+
+func _atlas(art: Texture2D, region: Rect2) -> AtlasTexture:
+	var frame := AtlasTexture.new()
+	frame.atlas = art
+	frame.region = region
+	frame.filter_clip = true
+	return frame
+
+func _build_shelter() -> void:
+	var trunk := _sprite(self, TRUNK_ART, Rect2(2290, -115, 290, 505))
+	trunk.modulate = Color("#98a39e")
+	trunk.z_index = -2
+	var waiting := _atlas(SISTER_ART, Rect2(67, 200, 708, 490))
+	pointing_pose = _atlas(SISTER_ART, Rect2(1175, 40, 985, 625))
+	sister = _sprite(self, waiting, Rect2(SHELTER + Vector2(-22, -42), Vector2(58, 40)))
+	sister.modulate = Color("#dbbcb1")
+	sister.z_index = 1
+	cage = Node2D.new()
+	cage.position = SHELTER + Vector2(-34, 0)
+	cage.z_index = 2
+	add_child(cage)
+	_sprite(cage, _atlas(CAGE_ART, Rect2(118, 49, 1294, 943)), Rect2(0, -71, 83, 71))
+
+	var structure := Line2D.new()
+	structure.points = PackedVector2Array([CABLE_POST + Vector2(-26, 0), CABLE_POST + Vector2(-12, -108),
+		CABLE_POST + Vector2(23, -108), CABLE_POST + Vector2(37, 0)])
+	structure.width = 8.0
+	structure.default_color = Color("#473d38")
+	add_child(structure)
+	var cable := Line2D.new()
+	cable.points = PackedVector2Array([CABLE_POST + Vector2(3, -107),
+		CABLE_POST + Vector2(53, -117), CABLE_POST + Vector2(112, -146)])
+	cable.width = 3.0
+	cable.default_color = Color("#837e70")
+	add_child(cable)
+	if sister_rescued:
+		cage.scale.x = 0.14
+		_show_point()
+
+func _show_point() -> void:
+	sister.texture = pointing_pose
+	sister.scale = Vector2(76, 48) / pointing_pose.get_size()
+	sister.position = SISTER_EXIT + Vector2(0, -24)
+
+func _rescue_sister() -> void:
+	sister_rescued = true
+	track_found = true
+	rescue_in_progress = true
+	message = ""
+	_save_progress()
+	var sequence := create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	sequence.tween_property(cage, "scale:x", 0.14, 0.34)
+	sequence.tween_property(sister, "position:x", SISTER_EXIT.x, 0.33)
+	sequence.tween_callback(_show_point)
+	sequence.tween_callback(_point_to_cable)
+
+func _point_to_cable() -> void:
+	rescue_in_progress = false
+	hint_time = 2.6
 
 func _add_log(rect: Rect2, drifts := false) -> void:
 	var body: StaticBody2D
@@ -164,9 +238,14 @@ func _physics_process(delta: float) -> void:
 		_save_progress()
 
 func _process(delta: float) -> void:
-	screen_x = lerpf(screen_x, clampf(fennec.position.x + 65.0, 480.0, WORLD_END - 480.0), minf(delta * 6.5, 1.0))
+	hint_time = maxf(hint_time - delta, 0.0)
+	var target := fennec.position.x + 65.0
+	if hint_time > 0.0:
+		target = lerpf(target, CABLE_POST.x, 0.65)
+	screen_x = lerpf(screen_x, clampf(target, 480.0, WORLD_END - 480.0), minf(delta * 6.5, 1.0))
 	camera.position.x = screen_x
-	backdrop.position.x = 850.0 + (screen_x - 480.0) * 0.56
+	camera.position.y = lerpf(camera.position.y, 244.0 if hint_time > 0.0 else 270.0, minf(delta * 5.0, 1.0))
+	backdrop.position.x = 1000.0 + (screen_x - 480.0) * 0.56
 	depth.follow(screen_x, seconds)
 	track_light.modulate.a = 0.82 + sin(seconds * 3.0) * 0.18
 	if splash_left > 0.0:
@@ -177,6 +256,14 @@ func _process(delta: float) -> void:
 		hint = "E · Повернутися на узлісся"
 	elif fennec.position.distance_to(TRACKS) < 75.0:
 		hint = "E · Оглянути сліди" if not track_found else "Сліди другої сестри ведуть далі вздовж води."
+	elif not sister_rescued and fennec.position.distance_to(SHELTER) < 63.0:
+		hint = "E · Відкрити клітку"
+	elif sister_rescued and not rescue_in_progress and fennec.position.distance_to(SISTER_EXIT) < 66.0:
+		hint = "E · Подивитися, куди вказує сестра"
+	elif sister_rescued:
+		hint = "Другу сестру врятовано."
+	elif fennec.position.x > TRACKS.x:
+		hint = "Пройди далі вздовж берега."
 	elif fennec.position.x > MIDPOINT.x and fennec.position.x < 1233.0:
 		hint = "Shift · Розженися до краю, потім стрибни й повтори стрибок над водою."
 	instructions.text = hint + ("    " + message if not message.is_empty() else "") + "\nA/D або ←/→ · рух    Пробіл · стрибок    Shift · розгін    R · повернутися до входу"
@@ -203,11 +290,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		track_found = true
 		message = ""
 		_save_progress()
+	elif event.is_action_pressed("interact") and not sister_rescued and fennec.position.distance_to(SHELTER) < 63.0:
+		_rescue_sister()
+	elif event.is_action_pressed("interact") and sister_rescued and not rescue_in_progress and fennec.position.distance_to(SISTER_EXIT) < 66.0:
+		_point_to_cable()
 
 func _save_progress() -> void:
 	var config := ConfigFile.new()
 	config.set_value("basin", "midpoint", checkpoint == MIDPOINT)
 	config.set_value("basin", "track_found", track_found)
+	config.set_value("basin", "sister_rescued", sister_rescued)
 	var result := config.save(SAVE_PATH)
 	if result != OK:
 		push_warning("Не вдалося записати прогрес: %s" % error_string(result))
@@ -218,3 +310,4 @@ func _load_progress() -> void:
 		if config.get_value("basin", "midpoint", false):
 			checkpoint = MIDPOINT
 		track_found = bool(config.get_value("basin", "track_found", false))
+		sister_rescued = bool(config.get_value("basin", "sister_rescued", false))
