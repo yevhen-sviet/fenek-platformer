@@ -98,6 +98,8 @@ func _build_landscape() -> void:
 		_sprite(Trunk, Rect2(tree - Vector2(79, 538), Vector2(158, 547)), -2, Color("#91a58a"))
 		volume.build_playable_trunk(tree, 520.0, 38.0)
 	_platform(Rect2(760, 347, 176, 34), true)
+	_wall_face(Rect2(2444, 152, 40, 232))
+	_wall_face(Rect2(2639, 109, 39, 249))
 	_platform(Rect2(2350, 361, 139, 34), true)
 	_platform(Rect2(2485, 305, 154, 34), false)
 	_platform(Rect2(2600, 246, 122, 34), true)
@@ -115,6 +117,19 @@ func _sprite(art: Texture2D, box: Rect2, order: int, tint: Color) -> Sprite2D:
 	sprite.modulate = tint
 	add_child(sprite)
 	return sprite
+
+func _wall_face(box: Rect2) -> void:
+	_sprite(Trunk, box.grow_individual(13, 36, 13, 18), -1, Color("#a49b79"))
+	var wall := StaticBody2D.new()
+	wall.position = box.get_center()
+	wall.set_meta("wall_jump", true)
+	wall.set_meta("footstep_surface", "wood")
+	add_child(wall)
+	var collision := CollisionShape2D.new()
+	var shape := RectangleShape2D.new()
+	shape.size = box.size
+	collision.shape = shape
+	wall.add_child(collision)
 
 func _platform(box: Rect2, right: bool) -> StaticBody2D:
 	volume.build_playable_branch(box, right)
@@ -186,6 +201,8 @@ func _process(delta: float) -> void:
 		hint = "Ліворуч — назад до Підліску."
 	elif fennec.position.x > 585.0 and fennec.position.x < 950.0:
 		hint = "S / ↓ · Прокрадись у папороті або перестрибни жука."
+	elif fennec.position.x > 2390.0 and fennec.position.x < 2750.0:
+		hint = "Пробіл біля стовбура · відштовхнись до протилежної стіни."
 	elif fennec.position.x > 2990.0 and fennec.position.x < 3360.0:
 		hint = "У жука міцний панцир. Настрибни зверху або кусай ззаду."
 	elif fennec.position.distance_to(FAR_TRAIL) < 94.0 and trials.completed["moss_lookout"]:

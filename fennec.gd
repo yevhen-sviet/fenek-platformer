@@ -21,6 +21,10 @@ const SPRINT_RECOVERY := 0.9
 const ACCELERATION := 2000.0
 const GRAVITY := 1120.0
 const JUMP_SPEED := 425.0
+const WALL_KICK := Vector2(335, -455)
+const WALL_CONTROL_LOCK := 0.14
+const WALL_REACH := 18.0
+const WALL_PROBE := 39.0
 const BUFFER_TIME := 0.12
 const COYOTE_TIME := 0.095
 const LAND_TIME := 0.095
@@ -89,6 +93,9 @@ var lives := MAX_LIVES
 var lives_hud: LivesHUD
 var hurt_protection := 0.0
 var recovery_time := 0.0
+var wall_hold := 0.0
+var wall_pose := 0.0
+var last_wall := RID()
 var crouched := false
 var crouch_pose := 0.0
 var body_shape: CollisionShape2D
@@ -165,14 +172,18 @@ func _physics_process(delta: float) -> void:
 	var was_grounded := is_on_floor()
 	_update_crouch(was_grounded)
 	var direction := Input.get_axis("move_left", "move_right")
-	if not is_zero_approx(direction):
+	wall_hold = maxf(0.0, wall_hold - delta)
+	if was_grounded:
+		last_wall = RID()
+		wall_hold = 0.0
+	if not is_zero_approx(direction) and wall_hold <= 0.0:
 		facing = signf(direction)
 	var sprint_held := Input.is_action_pressed("sprint")
 	_update_sprint(delta, was_grounded and not crouched and not is_zero_approx(direction), sprint_held)
 	var sprinting := was_grounded and sprint_left > 0.0 and sprint_held
 	var carrying_speed := not was_grounded and not webbed and sprint_left > 0.0 and absf(velocity.x) > RUN_SPEED and (
 		is_zero_approx(direction) or signf(velocity.x) == signf(direction))
-	if not carrying_speed and hitstun <= 0.0:
+	if not carrying_speed and hitstun <= 0.0 and wall_hold <= 0.0:
 		var target_speed := CROUCH_SPEED if crouched else (SPRINT_SPEED if sprinting else RUN_SPEED)
 		var traction := 0.56 if webbed else 1.0
 		velocity.x = move_toward(velocity.x, direction * target_speed * traction, ACCELERATION * delta)
@@ -182,11 +193,26 @@ func _physics_process(delta: float) -> void:
 	else:
 		coyote = maxf(coyote - delta, 0.0)
 
+	var wall := _probe_wall(direction if not is_zero_approx(direction) else facing) if not was_grounded and wall_hold <= 0.0 else {}
+	var near_wall := not wall.is_empty() and float(wall.distance) <= WALL_REACH
+	wall_pose = lerpf(wall_pose, 1.0 - smoothstep(13.0, WALL_PROBE, float(wall.distance)) if not wall.is_empty() else 0.0,
+		1.0 - exp(-delta * 24.0))
+	if near_wall and velocity.y > 105.0:
+		velocity.y = 105.0
 	var air_jump_started := false
 	if jump_buffer > 0.0 and not crouched:
 		var ground_jump := is_on_floor() or (coyote > 0.0 and jumps_used == 0)
 		var counted_jumps := maxi(jumps_used, 1)
-		if ground_jump or counted_jumps < jump_limit:
+		if not ground_jump and near_wall and wall.rid != last_wall and hitstun <= 0.0:
+			last_wall = wall.rid
+			wall_hold = WALL_CONTROL_LOCK
+			facing = signf(wall.normal.x)
+			velocity = Vector2(facing * WALL_KICK.x, WALL_KICK.y)
+			jump_buffer = 0.0
+			coyote = 0.0
+			air_jump_started = true
+			motion_sound.emit("jump", 0.85, "wood")
+		elif ground_jump or counted_jumps < jump_limit:
 			jumps_used = 1 if ground_jump else counted_jumps + 1
 			air_jump_started = not ground_jump
 			velocity.y = -JUMP_SPEED
@@ -226,7 +252,17 @@ func _physics_process(delta: float) -> void:
 	if model_preview != null and model_preview.visible:
 		var floor_normal := get_floor_normal() if is_on_floor() else Vector2.UP
 		model_preview.animate(delta, velocity, is_on_floor(), landing_time > 0.0, facing,
-			floor_normal, air_jump_started, idle_action, _idle_phase(), crouch_pose, ear_alert)
+			floor_normal, air_jump_started, idle_action, _idle_phase(), crouch_pose, ear_alert, wall_pose)
+
+func _probe_wall(side: float) -> Dictionary:
+	for height in [17.0, 26.0]:
+		var origin := global_position - Vector2(0, height)
+		var ray := PhysicsRayQueryParameters2D.create(origin, origin + Vector2(side * WALL_PROBE, 0), collision_mask, [get_rid()])
+		var hit := get_world_2d().direct_space_state.intersect_ray(ray)
+		if not hit.is_empty() and absf(hit.normal.x) > 0.85 and hit.collider.has_meta("wall_jump"):
+			hit.distance = origin.distance_to(hit.position)
+			return hit
+	return {}
 
 func _update_sprint(delta: float, can_start: bool, held: bool) -> void:
 	var was_active := sprint_left > 0.0
@@ -351,6 +387,9 @@ func respawn(at: Vector2) -> void:
 	position = at
 	_set_crouched(false)
 	crouch_pose = 0.0
+	wall_hold = 0.0
+	wall_pose = 0.0
+	last_wall = RID()
 	sprint_left = 0.0
 	sprint_recovery = 0.0
 	sprint_armed = not Input.is_action_pressed("sprint")
