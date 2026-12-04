@@ -184,7 +184,7 @@ func _build_model() -> void:
 			hocks.append(hock)
 
 func animate(delta: float, motion: Vector2, grounded: bool, landing: bool, facing: float,
-		floor_normal: Vector2, air_jump_started: bool, idle_action := -1, idle_phase := 0.0) -> void:
+		floor_normal: Vector2, air_jump_started: bool, idle_action := -1, idle_phase := 0.0, crouch := 0.0) -> void:
 	seconds += delta
 	var speed := absf(motion.x)
 	contact_shadow.visible = grounded
@@ -220,10 +220,10 @@ func animate(delta: float, motion: Vector2, grounded: bool, landing: bool, facin
 	var groom_pitch := -0.34 if idle_action == 0 else 0.24 if idle_action == 1 else 0.40
 	var groom_drop := -0.10 if idle_action == 0 else -0.20
 	var blend := 1.0 - exp(-delta * 27.0) if pose_initialized else 1.0
-	torso.position.y = lerpf(torso.position.y, pelvis + groom_drop * weight, blend)
-	torso.rotation.z = lerpf(torso.rotation.z, pitch + groom_pitch * weight, blend)
+	torso.position.y = lerpf(torso.position.y, pelvis + groom_drop * weight - crouch * 0.23, blend)
+	torso.rotation.z = lerpf(torso.rotation.z, pitch + groom_pitch * weight - crouch * 0.13, blend)
 	var head_shift := 0.04 if idle_action == 0 else -0.17 if idle_action == 2 else -0.045
-	head.position = head.position.lerp(HEAD_ORIGIN + Vector3(head_shift, -0.18 if idle_action == 0 else -0.073, 0) * weight, blend)
+	head.position = head.position.lerp(HEAD_ORIGIN + Vector3(0.06, -0.07, 0.0) * crouch + Vector3(head_shift, -0.18 if idle_action == 0 else -0.073, 0) * weight, blend)
 	var gesture := -0.78 if idle_action == 0 else -0.89 if idle_action == 1 else 0.18
 	head.rotation.z = lerpf(head.rotation.z, -pitch * 0.55 + sin(stride + 0.6) * 0.05 * run_mix + (gesture + sin(idle_phase * TAU * 5.0) * 0.085) * weight, blend)
 	head.rotation.y = -0.22 * weight if idle_action == 2 else 0.10 * weight * sin(idle_phase * TAU * 2.0)
@@ -231,7 +231,7 @@ func animate(delta: float, motion: Vector2, grounded: bool, landing: bool, facin
 	tail.rotation.z = lerpf(tail.rotation.z, sin(seconds * 3.1 + stride - 0.65) * (0.06 + run_mix * 0.15) - pitch * 0.42 + weight * 0.17, blend * 0.55)
 	tail.rotation.y = sin(seconds * 2.1) * (0.095 + 0.055 * run_mix)
 	for index in ears.size():
-		ears[index].rotation.z = 0.25 * run_mix + (0.12 if not grounded else 0.0) + sin(seconds * 3.0 + index * 0.7) * 0.032
+		ears[index].rotation.z = 0.25 * run_mix + (0.12 if not grounded else 0.0) + crouch * 0.73 + sin(seconds * 3.0 + index * 0.7) * 0.032
 	for index in legs.size():
 		var front := index % 2 == 0
 		var hip := Vector3(0.24 if front else -0.47, 0.47, -0.143 if index < 2 else 0.143)

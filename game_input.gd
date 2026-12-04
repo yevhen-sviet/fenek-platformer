@@ -4,6 +4,7 @@ const ACTIONS := {
 	"move_left": [KEY_A, KEY_LEFT],
 	"move_right": [KEY_D, KEY_RIGHT],
 	"jump": [KEY_SPACE],
+	"crouch": [KEY_S, KEY_DOWN],
 	"interact": [KEY_E],
 	"respawn": [KEY_R],
 	"sprint": [KEY_SHIFT],

@@ -1,5 +1,7 @@
 extends Node2D
 
+const Trail = preload("res://trail_transition.gd")
+
 const Fennec = preload("res://fennec.gd")
 const RoomSound = preload("res://room_sound.gd")
 const SisterReaction = preload("res://sister_reaction.gd")
@@ -12,7 +14,7 @@ const WoodlandVolume = preload("res://woodland_volume.gd")
 const WoodlandGround = preload("res://woodland_ground.gd")
 const BASIN_PATH := "res://basin.tscn"
 const ROOTS_PATH := "res://understory.tscn"
-const ROOTS_GUIDANCE := "Підлісок праворуч. Спустись до арки й натисни E."
+const ROOTS_GUIDANCE := "Доріжка до Підліску йде праворуч під коріння."
 const SAVE_PATH := "user://owl-room.cfg"
 const SPAWN := Vector2(85, 456)
 const SHOP := Vector2(405, 456)
@@ -69,6 +71,7 @@ var backdrop: Sprite2D
 var middle: Node2D
 var depth: WoodlandDepth
 var volume: WoodlandVolume
+var flat_canopy_art: Array[Sprite2D] = []
 var owl: OwlShop
 var motes: Array[Sprite2D] = []
 var fog_ribbon: Sprite2D
@@ -102,6 +105,7 @@ var catalogue: PanelContainer
 var skill_buttons: Array[Button] = []
 var message := ""
 var last_camera_x := 480.0
+var leaving := false
 
 func _ready() -> void:
 	Controls.register()
@@ -137,6 +141,7 @@ func _ready() -> void:
 	camera.position = Vector2(last_camera_x, 270)
 	camera.make_current()
 	_build_hud()
+	Trail.enter(self)
 	if sister_rescued:
 		message = "Сестру врятовано."
 	elif learned:
@@ -213,7 +218,7 @@ func _build_layers() -> void:
 	depth.build(false, EAST_END)
 	volume = WoodlandVolume.new()
 	add_child(volume)
-	volume.build(false)
+	volume.build(false, true)
 	middle = Node2D.new()
 	middle.z_index = -10
 	add_child(middle)
@@ -239,12 +244,12 @@ func _build_layers() -> void:
 	owl.position = Vector2(SHOP.x - 38, 409 + OAK_ROOT_DEPTH)
 	owl.z_index = -1
 	add_child(owl)
-	var passage := _image(self, _art("root-arch"), Rect2(694, 323, 190, 104))
+	var passage := _image(self, _art("parallax-roots"), Rect2(709, 362, 176, 77))
 	passage.z_index = -2
 	passage.modulate = Color("#adab92")
 	roots_glow = _image(self, _radial_glow(Color("#dba95b69")), Rect2(752, 365, 74, 54))
 	roots_glow.z_index = -1
-	roots_marker = _trail_marker(ROOTS_ENTRY + Vector2(0, -82), "↓ Підлісок")
+	roots_marker = _trail_marker(ROOTS_ENTRY + Vector2(0, -82), "→ Підлісок")
 	basin_marker = _trail_marker(BASIN_ENTRY + Vector2(0, -64), "→ Затоплена балка")
 	var amber := _radial_glow(Color(1.0, 0.61, 0.20, 0.46))
 	var additive := CanvasItemMaterial.new()
@@ -287,6 +292,10 @@ func _radial_glow(color: Color) -> GradientTexture2D:
 	return glow
 
 func _build_canopy_supports() -> void:
+	volume.build_playable_trunk(Vector2(640, 430), 548.0, 42.0)
+	volume.build_playable_trunk(Vector2(943, 449), 575.0, 54.0)
+	volume.build_playable_trunk(Vector2(1164, 476), 580.0, 38.0)
+	volume.build_playable_trunk(Vector2(1490, 452), 552.0, 42.0)
 	var trunk := _art("canopy-trunk")
 	var placements := [Rect2(510, -124, 260, 581), Rect2(790, -140, 280, 606),
 		Rect2(1090, -117, 258, 692), Rect2(1350, -111, 285, 600)]
@@ -295,13 +304,16 @@ func _build_canopy_supports() -> void:
 		var tree := _image(self, trunk, placements[index])
 		tree.z_index = -1
 		tree.modulate = tints[index]
+		flat_canopy_art.append(tree)
 
 func _build_ledge(rect: Rect2, texture: Texture2D, root_on_right: bool) -> void:
+	volume.build_playable_branch(rect, root_on_right)
 	var branch_width := rect.size.x + 22.0
 	var branch_x := rect.position.x - (0.0 if root_on_right else 22.0)
 	var branch := _image(self, texture, Rect2(branch_x, rect.position.y - 12.0, branch_width, 52))
 	branch.flip_h = root_on_right
 	branch.modulate = Color("#c2b190")
+	flat_canopy_art.append(branch)
 	var body := StaticBody2D.new()
 	body.set_meta("footstep_surface", "wood")
 	var shape := RectangleShape2D.new()
@@ -453,6 +465,8 @@ func _process(delta: float) -> void:
 	middle.position.x = (last_camera_x - 480.0) * 0.43
 	depth.follow(last_camera_x, time)
 	volume.follow(camera.position)
+	for fallback in flat_canopy_art:
+		fallback.visible = volume.stage == null or not volume.enabled
 	fog_ribbon.position.y = 315.0 + sin(time * 0.54) * 19.0
 	hero_light.position = fennec.position + Vector2(0, -26)
 	hero_light.modulate.a = 0.18 + clampf((absf(fennec.velocity.x) - 255.0) / 435.0, 0.0, 1.0) * 0.26
@@ -484,6 +498,11 @@ func _process(delta: float) -> void:
 		trials.award("grove_ravine", fennec.position)
 	fennec.position.x = clampf(fennec.position.x, 12.0, EAST_END - 12.0)
 	status.text = "Знахідки %d   ·   Стрибок ×%d" % [wallet, fennec.jump_limit]
+	if not leaving and not catalogue.visible and fennec.is_on_floor() and fennec.velocity.x > 0.0:
+		if fennec.position.x > BASIN_ENTRY.x + 42.0:
+			_travel(BASIN_PATH, &"enter_from_forest")
+		elif learned and fennec.position.x > ROOTS_ENTRY.x + 24.0 and fennec.crouched and fennec.position.distance_to(ROOTS_ENTRY) < 52.0:
+			_travel(ROOTS_PATH, &"enter_from_grove_roots")
 	var action_hint := ""
 	if fennec.position.distance_to(SHOP) < 66.0:
 		action_hint = "E · Дупло сови    "
@@ -492,9 +511,9 @@ func _process(delta: float) -> void:
 	elif sister_rescued and not rescue_in_progress and fennec.position.distance_to(SISTER_EXIT) < 55.0:
 		action_hint = "E · Подивитися, куди вказує сестра    "
 	elif fennec.position.distance_to(BASIN_ENTRY) < 78.0:
-		action_hint = "E · Увійти до затопленої балки    "
+		action_hint = "Продовжуй праворуч до Затопленої балки    "
 	elif fennec.position.distance_to(ROOTS_ENTRY) < 65.0:
-		action_hint = "E · Спуститися в Підлісок    " if learned else "Для Підліску потрібен подвійний стрибок.    "
+		action_hint = "S / ↓ · Пригнись і йди праворуч до Підліску    " if learned else "Для Підліску потрібен подвійний стрибок.    "
 		if message == ROOTS_GUIDANCE:
 			message = ""
 	elif not crossed_gap and fennec.position.x > EAST_START.x and fennec.position.x < FAR_BANK:
@@ -503,7 +522,7 @@ func _process(delta: float) -> void:
 	prompt.text = action_hint + message + "\nA/D або ←/→ · рух    Пробіл · стрибок" + sprint_hint + "    R · повернутися"
 
 func _unhandled_input(event: InputEvent) -> void:
-	if fennec == null or event.is_echo():
+	if leaving or fennec == null or event.is_echo():
 		return
 	if catalogue.visible:
 		if event.is_action_pressed("interact") or event.is_action_pressed("shop_close"):
@@ -523,13 +542,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif sister_rescued and not rescue_in_progress and fennec.position.distance_to(SISTER_EXIT) < 55.0:
 			_point_east()
 		elif fennec.position.distance_to(BASIN_ENTRY) < 78.0:
-			get_viewport().set_input_as_handled()
-			get_tree().change_scene_to_file(BASIN_PATH)
+			_travel(BASIN_PATH, &"enter_from_forest")
 		elif learned and fennec.position.distance_to(ROOTS_ENTRY) < 65.0:
-			get_viewport().set_input_as_handled()
-			get_tree().change_scene_to_file(ROOTS_PATH)
+			_travel(ROOTS_PATH, &"enter_from_grove_roots")
 		else:
 			trials.interact(fennec)
+
+func _travel(scene: String, arrival: StringName) -> void:
+	leaving = true
+	get_viewport().set_input_as_handled()
+	Trail.travel(self, scene, arrival)
 
 func _buy_skill(index: int) -> void:
 	if not catalogue.visible or skill_buttons[index].disabled:

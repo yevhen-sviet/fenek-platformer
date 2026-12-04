@@ -5,6 +5,10 @@ signal bit(origin: Vector2, facing: float)
 signal motion_sound(event: String, strength: float, surface: String)
 
 const RUN_SPEED := 255.0
+const CROUCH_SPEED := 128.0
+const BODY_WIDTH := 20.0
+const STANDING_HEIGHT := 32.0
+const CROUCH_HEIGHT := 17.0
 const SPRINT_SPEED := 690.0
 const ACCELERATION := 2000.0
 const GRAVITY := 1120.0
@@ -67,14 +71,19 @@ var idle_action := -1
 var next_idle_action := 0
 var step_distance := 0.0
 var floor_surface := "ground"
+var crouched := false
+var crouch_pose := 0.0
+var body_shape: CollisionShape2D
+var stand_clearance := RectangleShape2D.new()
 
 func _ready() -> void:
 	var shape := RectangleShape2D.new()
-	shape.size = Vector2(20, 32)
-	var body_shape := CollisionShape2D.new()
+	shape.size = Vector2(BODY_WIDTH, STANDING_HEIGHT)
+	body_shape = CollisionShape2D.new()
 	body_shape.shape = shape
 	body_shape.position = Vector2(0, -16)
 	add_child(body_shape)
+	stand_clearance.size = Vector2(BODY_WIDTH - 0.5, STANDING_HEIGHT - CROUCH_HEIGHT - 1.0)
 	floor_snap_length = 6.0
 	idle = _atlas(IDLE_TEXTURE, IDLE_REGION)
 	for index in FRAME_REGIONS.size():
@@ -124,14 +133,15 @@ func _physics_process(delta: float) -> void:
 		roar_wave = maxf(0.0, roar_wave - delta)
 		queue_redraw()
 	var was_grounded := is_on_floor()
+	_update_crouch(was_grounded)
 	var direction := Input.get_axis("move_left", "move_right")
 	if not is_zero_approx(direction):
 		facing = signf(direction)
-	var sprinting := was_grounded and sprint_unlocked and Input.is_action_pressed("sprint")
+	var sprinting := was_grounded and not crouched and sprint_unlocked and Input.is_action_pressed("sprint")
 	var carrying_speed := not was_grounded and absf(velocity.x) > RUN_SPEED and (
 		is_zero_approx(direction) or signf(velocity.x) == signf(direction))
 	if not carrying_speed and hitstun <= 0.0:
-		var target_speed := SPRINT_SPEED if sprinting else RUN_SPEED
+		var target_speed := CROUCH_SPEED if crouched else (SPRINT_SPEED if sprinting else RUN_SPEED)
 		velocity.x = move_toward(velocity.x, direction * target_speed, ACCELERATION * delta)
 	if is_on_floor():
 		jumps_used = 0
@@ -140,7 +150,7 @@ func _physics_process(delta: float) -> void:
 		coyote = maxf(coyote - delta, 0.0)
 
 	var air_jump_started := false
-	if jump_buffer > 0.0:
+	if jump_buffer > 0.0 and not crouched:
 		var ground_jump := is_on_floor() or (coyote > 0.0 and jumps_used == 0)
 		var counted_jumps := maxi(jumps_used, 1)
 		if ground_jump or counted_jumps < jump_limit:
@@ -155,7 +165,8 @@ func _physics_process(delta: float) -> void:
 	var impact_speed := velocity.y
 	move_and_slide()
 	_play_contact_sounds(was_grounded, impact_speed, direction)
-	_update_idle(delta, absf(direction) > 0.01)
+	_update_idle(delta, absf(direction) > 0.01 or crouched)
+	crouch_pose = move_toward(crouch_pose, 1.0 if crouched else 0.0, delta * 10.0)
 
 	landing_time = maxf(landing_time - delta, 0.0)
 	if is_on_floor() and not was_grounded and impact_speed > 110.0:
@@ -175,10 +186,35 @@ func _physics_process(delta: float) -> void:
 	else:
 		stride_phase = 0.0
 		_draw_pose(IDLE_POSE)
+	if crouch_pose > 0.0:
+		sprite.scale.y *= lerpf(1.0, 0.53, crouch_pose)
+		sprite.position.y *= lerpf(1.0, 0.53, crouch_pose)
 	if model_preview != null and model_preview.visible:
 		var floor_normal := get_floor_normal() if is_on_floor() else Vector2.UP
 		model_preview.animate(delta, velocity, is_on_floor(), landing_time > 0.0, facing,
-			floor_normal, air_jump_started, idle_action, _idle_phase())
+			floor_normal, air_jump_started, idle_action, _idle_phase(), crouch_pose)
+
+func _update_crouch(grounded: bool) -> void:
+	if Input.is_action_pressed("crouch") and grounded:
+		_set_crouched(true)
+	elif crouched:
+		var center := global_position + Vector2(0, -(STANDING_HEIGHT + CROUCH_HEIGHT) * 0.5)
+		var probe := PhysicsShapeQueryParameters2D.new()
+		probe.shape = stand_clearance
+		probe.transform = Transform2D(0.0, center)
+		probe.collision_mask = collision_mask
+		probe.exclude = [get_rid()]
+		if get_world_2d().direct_space_state.intersect_shape(probe, 1).is_empty():
+			_set_crouched(false)
+
+func _set_crouched(value: bool) -> void:
+	if crouched == value:
+		return
+	crouched = value
+	var height := CROUCH_HEIGHT if value else STANDING_HEIGHT
+	var shape := body_shape.shape as RectangleShape2D
+	shape.size.y = height
+	body_shape.position.y = -height * 0.5
 
 func _update_idle(delta: float, movement_requested: bool) -> void:
 	if movement_requested or not is_on_floor() or absf(velocity.x) > 20.0 or bite_wave > 0.0 or roar_wave > 0.0 or hitstun > 0.0:
@@ -264,6 +300,8 @@ func _draw_pose(frame: int) -> void:
 
 func respawn(at: Vector2) -> void:
 	position = at
+	_set_crouched(false)
+	crouch_pose = 0.0
 	velocity = Vector2.ZERO
 	jumps_used = 0
 	jump_buffer = 0.0

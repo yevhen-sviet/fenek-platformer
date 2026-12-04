@@ -18,11 +18,13 @@ var snail: Node3D
 var bark: ShaderMaterial
 var stone: ShaderMaterial
 var enabled := true
+var world_aligned := false
 
-func build(flooded: bool) -> void:
+func build(flooded: bool, playable_trees := false) -> void:
+	world_aligned = playable_trees
 	if DisplayServer.get_name() == "headless":
 		return
-	z_index = -11
+	z_index = -1 if world_aligned else -11
 	enabled = bool(get_tree().get_meta("woodland_volume_enabled", true))
 	viewport = SubViewport.new()
 	viewport.size = COVER
@@ -56,6 +58,42 @@ func build(flooded: bool) -> void:
 	add_child(plate)
 	_set_enabled(enabled)
 
+func build_playable_trunk(foot: Vector2, height: float, width: float) -> void:
+	if stage == null:
+		return
+	var trunk := _group(foot, 1.0, 0.0)
+	var h := height / PIXELS_PER_METER
+	var w := width / PIXELS_PER_METER
+	_form(trunk, [
+		_ring(Vector3(0, -0.15, 0), Vector2(w * 1.65, w * 1.12), BARK, MOSS),
+		_ring(Vector3(0, h * 0.10, 0), Vector2(w, w * 0.86), BARK, MOSS),
+		_ring(Vector3(0.13, h * 0.45, -0.06), Vector2(w * 0.78, w * 0.71), BARK, MOSS),
+		_ring(Vector3(-0.09, h * 0.75, 0.14), Vector2(w * 0.64, w * 0.59), BARK, MOSS),
+		_ring(Vector3(0.09, h, 0.08), Vector2(w * 0.49, w * 0.49), BARK, MOSS)
+	], bark, 0.19)
+	_root_stump(foot + Vector2(0, 5), width / 29.0, 0.4)
+
+func build_playable_branch(rect: Rect2, root_on_right: bool) -> void:
+	if stage == null:
+		return
+	var root_x := rect.end.x if root_on_right else rect.position.x
+	var side := -1.0 if root_on_right else 1.0
+	var reach := rect.size.x / PIXELS_PER_METER
+	var branch := _group(Vector2(root_x, rect.position.y), 1.0, 0.0)
+	var profile: Array = []
+	for section in 5:
+		var ratio := float(section) / 4.0
+		var radius := lerpf(0.24, 0.10, ratio)
+		var center := Vector3(side * (reach * ratio - 0.12), -radius, 0.19 + sin(ratio * PI) * 0.17)
+		profile.append(_ring(center, Vector2(radius, radius * 1.31), BARK, MOSS))
+	profile.append(_ring(Vector3(side * (reach + 0.08), -0.075, 0.2), Vector2(0.007, 0.012), BARK, MOSS))
+	_form(branch, profile, bark, 0.15)
+	_form(branch, [
+		_ring(Vector3(side * reach * 0.46, -0.22, 0.19), Vector2(0.10, 0.12), BARK, MOSS),
+		_ring(Vector3(side * reach * 0.62, -0.32, 0.30), Vector2(0.07, 0.08), BARK, MOSS),
+		_ring(Vector3(side * reach * 0.79, -0.44, 0.25), Vector2(0.008, 0.015), BARK, MOSS)
+	], bark, 0.13)
+
 func _build_lights(flooded: bool) -> void:
 	var world := WorldEnvironment.new()
 	var environment := Environment.new()
@@ -85,6 +123,7 @@ func _surface(is_bark: bool) -> ShaderMaterial:
 	var material := ShaderMaterial.new()
 	material.shader = SURFACE
 	material.set_shader_parameter("bark", is_bark)
+	material.set_shader_parameter("playable_timber", world_aligned)
 	material.set_shader_parameter("lichen_texture", LICHEN)
 	return material
 
@@ -183,8 +222,10 @@ func follow(camera_position: Vector2) -> void:
 	if view == null or not enabled:
 		return
 	plate.position = camera_position
-	view.position.x = (480.0 + (camera_position.x - 480.0) * 0.82) / PIXELS_PER_METER
-	view.position.y = (540.0 - 270.0 - (camera_position.y - 270.0) * 0.82) / PIXELS_PER_METER
+	var track := 1.0 if world_aligned else 0.82
+	var focus := Vector2(480, 270).lerp(camera_position, track)
+	view.position.x = focus.x / PIXELS_PER_METER
+	view.position.y = (540.0 - focus.y) / PIXELS_PER_METER
 
 func follow_snail(feet: Vector2, facing: float, elapsed: float, active: bool) -> bool:
 	if snail == null:

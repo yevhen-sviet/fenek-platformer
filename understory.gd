@@ -1,5 +1,7 @@
 extends Node2D
 
+const Trail = preload("res://trail_transition.gd")
+
 const Fennec = preload("res://fennec.gd")
 const Controls = preload("res://game_input.gd")
 const RoomSound = preload("res://room_sound.gd")
@@ -67,6 +69,8 @@ func _ready() -> void:
 	add_child(camera)
 	camera.make_current()
 	_build_hud()
+	get_tree().remove_meta(&"enter_from_grove_roots")
+	Trail.enter(self)
 
 func _sprite(parent: Node, art: Texture2D, box: Rect2, order := 0) -> Sprite2D:
 	var sprite := Sprite2D.new()
@@ -82,10 +86,10 @@ func _build_landscape() -> void:
 	depth = Depth.new()
 	add_child(depth)
 	depth.build(true, WORLD_END)
-	_sprite(self, ARCH, Rect2(-112, 262, 339, 176), -2)
+	_sprite(self, FERNS, Rect2(-47, 385, 166, 69), 1)
 	_sprite(self, ARCH, Rect2(442, 280, 341, 170), -4)
 	_sprite(self, ARCH, Rect2(1124, 223, 463, 213), -3).flip_h = true
-	_sprite(self, ARCH, Rect2(1823, 250, 305, 184), -2)
+	_sprite(self, FERNS, Rect2(1940, 372, 191, 68), 1)
 	var inlet := _sprite(self, FERNS, Rect2(558, 404, 135, 61), 3)
 	inlet.modulate = Color("#b4ad91")
 	Ground.build(self, PackedVector2Array([
@@ -105,8 +109,21 @@ func _build_landscape() -> void:
 	_branch(Rect2(455, 368, 163, 38))
 	_branch(Rect2(1157, 271, 222, 42))
 	_sprite(self, THORNS, Rect2(902, 382, 89, 49), 1)
-	cover = _sprite(self, BRANCH, Rect2(567, 420, 99, 32), 1)
+	cover = _sprite(self, BRANCH, Rect2(603, 427, 70, 23), -1)
+	_build_low_root()
 	_build_east_gate()
+
+func _build_low_root() -> void:
+	var beam := StaticBody2D.new()
+	beam.position = Vector2(598, 413)
+	add_child(beam)
+	var collider := CollisionShape2D.new()
+	var shape := RectangleShape2D.new()
+	shape.size = Vector2(47, 14)
+	collider.shape = shape
+	beam.add_child(collider)
+	var root := _sprite(beam, BRANCH, Rect2(-44, -25, 88, 34), 2)
+	root.modulate = Color("#bcb096")
 
 func _branch(rect: Rect2) -> StaticBody2D:
 	var art := AtlasTexture.new()
@@ -190,6 +207,11 @@ func _build_hud() -> void:
 func _physics_process(delta: float) -> void:
 	warning = maxf(0.0, warning - delta)
 	var x := fennec.position.x
+	if not leaving and fennec.is_on_floor():
+		if x < 60.0 and fennec.velocity.x < 0.0:
+			_travel("res://forest.tscn", &"return_from_understory")
+		elif x > BASIN_GATE.x + 33.0 and fennec.velocity.x > 0.0 and trials.completed["roots_gate"]:
+			_travel("res://basin.tscn", &"enter_from_understory")
 	if fennec.is_on_floor() and absf(x - BRAMBLE_CHECKPOINT.x) < 52.0:
 		checkpoint = BRAMBLE_CHECKPOINT
 	if x >= 909.0 and x <= 981.0 and fennec.position.y > 394.0:
@@ -208,14 +230,16 @@ func _process(delta: float) -> void:
 	depth.follow(camera.position.x, time)
 	var hint := "Під корінням є стежка до дальнього берега балки."
 	if fennec.position.distance_to(START) < 63.0:
-		hint = "E · Повернутися на узлісся"
+		hint = "Стежка ліворуч виводить на узлісся"
 	elif fennec.position.distance_to(EAST_GATE) < 70.0 and not trials.completed["roots_upper"]:
 		hint = "Спершу дістанься засуву на верхньому корені."
 	elif fennec.position.distance_to(BASIN_GATE) < 72.0 and trials.completed["roots_gate"]:
-		hint = "E · Вийти на дальній берег балки"
+		hint = "Йди праворуч до дальнього берега балки"
+	elif fennec.position.x > 522.0 and fennec.position.x < 650.0 and fennec.position.y > 419.0:
+		hint = "Затисни S або ↓ і пройди під низьким коренем."
 	elif warning > 0.0:
 		hint = "Перестрибни колючки. Почни стрибок перед їхнім краєм."
-	caption.text = hint + "\nA/D або ←/→ · рух    Пробіл · стрибок    E · взаємодія    R · до входу"
+	caption.text = hint + "\nA/D або ←/→ · рух    Пробіл · стрибок    S / ↓ · пригнутись    E · взаємодія    R · до входу"
 
 func _unhandled_input(event: InputEvent) -> void:
 	if leaving or event.is_echo():
@@ -233,5 +257,4 @@ func _unhandled_input(event: InputEvent) -> void:
 func _travel(scene: String, flag: StringName) -> void:
 	leaving = true
 	get_viewport().set_input_as_handled()
-	get_tree().set_meta(flag, true)
-	get_tree().change_scene_to_file(scene)
+	Trail.travel(self, scene, flag)

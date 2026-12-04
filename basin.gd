@@ -1,5 +1,7 @@
 extends Node2D
 
+const Trail = preload("res://trail_transition.gd")
+
 const Fennec = preload("res://fennec.gd")
 const RoomSound = preload("res://room_sound.gd")
 const SisterReaction = preload("res://sister_reaction.gd")
@@ -117,6 +119,8 @@ func _ready() -> void:
 	camera.position = Vector2(screen_x, 270)
 	camera.make_current()
 	_build_hud()
+	get_tree().remove_meta(&"enter_from_forest")
+	Trail.enter(self)
 
 func _sprite(parent: Node, texture: Texture2D, box: Rect2) -> Sprite2D:
 	var sprite := Sprite2D.new()
@@ -165,7 +169,7 @@ func _build_landscape() -> void:
 	]), Color("#a2a59a"))
 	_build_shelter()
 	if roots_open:
-		var arch := _sprite(self, preload("res://art/root-arch.png"), Rect2(1787, 325, 182, 102))
+		var arch := _sprite(self, preload("res://art/parallax-roots.png"), Rect2(1787, 348, 182, 83))
 		arch.z_index = -2
 		arch.modulate = Color("#92a597")
 
@@ -301,6 +305,11 @@ func _build_hud() -> void:
 	layer.add_child(instructions)
 
 func _physics_process(delta: float) -> void:
+	if not scene_changing and fennec.is_on_floor() and fennec.velocity.x < 0.0:
+		if fennec.position.x < 59.0:
+			_walk_out(FOREST_PATH, &"return_from_basin")
+		elif roots_open and return_point == ROOTS_EXIT and fennec.position.x > 1828.0 and fennec.position.x < ROOTS_EXIT.x - 26.0:
+			_walk_out(ROOTS_PATH, &"return_from_basin_roots")
 	seconds += delta
 	moving_log.position = Vector2(629, 415 + sin(seconds * 1.45) * 13.0)
 	if fennec.position.y > WATERLINE + 13.0:
@@ -352,9 +361,9 @@ func _process(delta: float) -> void:
 		queue_redraw()
 	var hint := "Дістанься до слідів на протилежному березі."
 	if fennec.position.distance_to(START) < 70.0:
-		hint = "E · Повернутися на узлісся"
+		hint = "Стежка ліворуч виводить на узлісся"
 	elif roots_open and fennec.position.distance_to(ROOTS_EXIT) < 59.0:
-		hint = "E · Повернутися під коріння"
+		hint = "Стежка під коріння веде до Підліску"
 	elif fennec.position.distance_to(TRACKS) < 75.0:
 		if recovering:
 			hint = "Скиди зупинено. На воді знову видно світлі відблиски."
@@ -399,14 +408,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			encounters.reset_protection()
 		message = ""
 	elif event.is_action_pressed("interact") and fennec.position.distance_to(START) < 70.0:
-		scene_changing = true
-		get_tree().set_meta("return_from_basin", true)
-		get_tree().change_scene_to_file(FOREST_PATH)
+		_walk_out(FOREST_PATH, &"return_from_basin")
 	elif event.is_action_pressed("interact") and roots_open and fennec.position.distance_to(ROOTS_EXIT) < 59.0:
-		scene_changing = true
-		get_viewport().set_input_as_handled()
-		get_tree().set_meta("return_from_basin_roots", true)
-		get_tree().change_scene_to_file(ROOTS_PATH)
+		_walk_out(ROOTS_PATH, &"return_from_basin_roots")
 	elif event.is_action_pressed("interact") and not sister_rescued and fennec.position.distance_to(SHELTER) < 63.0:
 		if trials.progress["basin_cage"] > 0:
 			_rescue_sister()
@@ -418,6 +422,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_tree().change_scene_to_file(STATION_PATH)
 	elif event.is_action_pressed("interact"):
 		trials.interact(fennec)
+
+func _walk_out(scene: String, arrival: StringName) -> void:
+	scene_changing = true
+	get_viewport().set_input_as_handled()
+	Trail.travel(self, scene, arrival)
 
 func _save_progress() -> void:
 	var config := ConfigFile.new()
