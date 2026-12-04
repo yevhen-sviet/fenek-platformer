@@ -385,7 +385,7 @@ func _build_hud() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	var panel := PanelContainer.new()
-	panel.position = Vector2(20, 16)
+	panel.position = Vector2(136, 14)
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.09, 0.13, 0.10, 0.88)
 	style.set_corner_radius_all(8)

@@ -69,7 +69,7 @@ func _ready() -> void:
 	camera.make_current()
 	var interface := CanvasLayer.new()
 	add_child(interface)
-	status = _label(interface, Vector2(20, 17))
+	status = _label(interface, Vector2(140, 19))
 	hint = _label(interface, Vector2(20, 488))
 	_update_indicators()
 

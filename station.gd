@@ -70,7 +70,7 @@ func _ready() -> void:
 	add_child(hud)
 	var title := Label.new()
 	title.text = "Канатна станція"
-	title.position = Vector2(22, 18)
+	title.position = Vector2(140, 19)
 	title.add_theme_color_override("font_shadow_color", Color.BLACK)
 	title.add_theme_constant_override("shadow_offset_y", 2)
 	hud.add_child(title)

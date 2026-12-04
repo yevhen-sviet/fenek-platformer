@@ -72,7 +72,7 @@ func _ready() -> void:
 	encounters = Encounters.new()
 	add_child(encounters)
 	encounters.configure(fennec, trials, soundscape, false)
-	encounters.exhausted.connect(_spider_checkpoint)
+	fennec.exhausted.connect(_combat_checkpoint)
 	camera = Camera2D.new()
 	camera.position = Vector2(clampf(checkpoint.x + 55.0, 480.0, WORLD_END - 480.0), 270)
 	add_child(camera)
@@ -214,7 +214,7 @@ func _build_hud() -> void:
 	add_child(overlay)
 	var title := Label.new()
 	title.text = "Підлісок під корінням"
-	title.position = Vector2(21, 20)
+	title.position = Vector2(140, 19)
 	title.add_theme_color_override("font_shadow_color", Color.BLACK)
 	title.add_theme_constant_override("shadow_offset_y", 2)
 	overlay.add_child(title)
@@ -235,16 +235,15 @@ func _physics_process(delta: float) -> void:
 	if fennec.is_on_floor() and absf(x - BRAMBLE_CHECKPOINT.x) < 52.0:
 		checkpoint = BRAMBLE_CHECKPOINT
 	if x >= 909.0 and x <= 981.0 and fennec.position.y > 394.0:
-		warning = 1.8
-		soundscape.play_event("hurt")
-		fennec.respawn(checkpoint)
+		if fennec.take_hit(945.0):
+			warning = 1.8
 	elif fennec.position.y > 557.0:
 		fennec.respawn(checkpoint)
 	fennec.position.x = clampf(fennec.position.x, 12.0, WORLD_END - 12.0)
 
-func _spider_checkpoint() -> void:
+func _combat_checkpoint() -> void:
 	fennec.respawn(checkpoint)
-	encounters.reset_protection()
+	encounters.reset_contact()
 
 func _process(delta: float) -> void:
 	time += delta

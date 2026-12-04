@@ -35,7 +35,6 @@ const WATERLINE := 462.0
 
 var fennec: Fennec
 var encounters: BasinEncounter
-var title: Label
 var soundscape: RoomSound
 var camera: Camera2D
 var backdrop: Sprite2D
@@ -106,7 +105,7 @@ func _ready() -> void:
 		encounters = BasinEncounter.new()
 		add_child(encounters)
 		encounters.configure(fennec, trials, soundscape)
-		encounters.exhausted.connect(_combat_checkpoint)
+		fennec.exhausted.connect(_combat_checkpoint)
 	var skills := ConfigFile.new()
 	if skills.load(SKILLS_PATH) == OK:
 		var double_jump := bool(skills.get_value("room", "learned", false))
@@ -285,7 +284,7 @@ func _build_hud() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	var panel := PanelContainer.new()
-	panel.position = Vector2(20, 16)
+	panel.position = Vector2(136, 14)
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.06, 0.12, 0.13, 0.89)
 	style.set_corner_radius_all(8)
@@ -295,7 +294,7 @@ func _build_hud() -> void:
 	style.content_margin_bottom = 7.0
 	panel.add_theme_stylebox_override("panel", style)
 	layer.add_child(panel)
-	title = Label.new()
+	var title := Label.new()
 	title.text = "Затоплена балка"
 	panel.add_child(title)
 	instructions = Label.new()
@@ -318,7 +317,7 @@ func _physics_process(delta: float) -> void:
 		splash_x = fennec.position.x
 		fennec.respawn(checkpoint)
 		if encounters != null:
-			encounters.reset_protection()
+			encounters.reset_contact()
 	fennec.position.x = clampf(fennec.position.x, 12.0, WORLD_END - 12.0)
 	if not fennec.is_on_floor():
 		return
@@ -331,8 +330,6 @@ func _physics_process(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	trials.update(fennec, delta)
-	if encounters != null:
-		title.text = "Затоплена балка   ·   Сили " + "●".repeat(encounters.health) + "○".repeat(BasinEncounter.MAX_HEALTH - encounters.health)
 	if fennec.is_on_floor():
 		if fennec.position.x < 1233.0:
 			channel_origin_reached = true
@@ -390,7 +387,7 @@ func _process(delta: float) -> void:
 
 func _combat_checkpoint() -> void:
 	fennec.respawn(checkpoint)
-	encounters.reset_protection()
+	encounters.reset_contact()
 	message = "Фенек відновився біля останньої безпечної точки."
 
 func _draw() -> void:
@@ -407,7 +404,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("respawn"):
 		fennec.respawn(return_point)
 		if encounters != null:
-			encounters.reset_protection()
+			encounters.reset_contact()
 		message = ""
 	elif event.is_action_pressed("interact") and fennec.position.distance_to(START) < 70.0:
 		_walk_out(FOREST_PATH, &"return_from_basin")

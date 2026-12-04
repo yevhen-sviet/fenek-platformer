@@ -1,13 +1,10 @@
 extends Node2D
 
-signal exhausted
-
 const Enemy = preload("res://basin_enemy.gd")
 const Fennec = preload("res://fennec.gd")
 const RoomTrials = preload("res://room_trials.gd")
 const RoomSound = preload("res://room_sound.gd")
 const BRAMBLE = preload("res://art/basin-thorns.png")
-const MAX_HEALTH := 3
 const BRAMBLE_MIN := 2055.0
 const BRAMBLE_MAX := 2105.0
 
@@ -17,8 +14,6 @@ var audio: RoomSound
 var enemies: Array[Enemy] = []
 var drops: Dictionary = {}
 var earned := ConfigFile.new()
-var health := MAX_HEALTH
-var safe_time := 0.0
 var clock := 0.0
 var previous_feet := Vector2.ZERO
 var basin_encounter := true
@@ -62,7 +57,6 @@ func _spawn(key: String, is_snail: bool, limits: Vector2, at: Vector2, spider :=
 
 func _physics_process(delta: float) -> void:
 	clock += delta
-	safe_time = maxf(0.0, safe_time - delta)
 	var danger := 0.0
 	for enemy in enemies:
 		enemy.tick(delta, fox)
@@ -98,7 +92,7 @@ func _check_enemy_contact(enemy: Enemy) -> void:
 		fox.bounce_from_stomp()
 		return
 	if enemy.dangerous() and dx < 25.0 and absf(fox.position.y - enemy.position.y) < 27.0:
-		_hurt(enemy.position.x)
+		fox.take_hit(enemy.position.x)
 
 func _check_bramble() -> void:
 	if fox.position.x <= BRAMBLE_MIN or fox.position.x >= BRAMBLE_MAX:
@@ -106,23 +100,9 @@ func _check_bramble() -> void:
 	var slope := inverse_lerp(BRAMBLE_MIN, BRAMBLE_MAX, fox.position.x)
 	var spikes := lerpf(379.0, 362.0, slope)
 	if fox.position.y > spikes:
-		_hurt(2080.0)
+		fox.take_hit(2080.0)
 
-func _hurt(from_x: float) -> void:
-	if safe_time > 0.0:
-		return
-	health -= 1
-	safe_time = 1.2
-	audio.play_event("hurt")
-	if health <= 0:
-		health = MAX_HEALTH
-		exhausted.emit()
-	else:
-		fox.stumble_away(from_x)
-
-func reset_protection() -> void:
-	health = MAX_HEALTH
-	safe_time = 1.1
+func reset_contact() -> void:
 	previous_feet = fox.position
 
 func _bite(origin: Vector2, facing: float) -> void:

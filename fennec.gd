@@ -1,9 +1,15 @@
 extends CharacterBody2D
 
+signal exhausted
+
 signal roared(origin: Vector2)
 signal bit(origin: Vector2, facing: float)
 signal motion_sound(event: String, strength: float, surface: String)
 
+const LivesHUD = preload("res://fennec_lives.gd")
+const MAX_LIVES := 3
+const HIT_PROTECTION := 1.05
+const LIVES_META := &"fennec_lives"
 const RUN_SPEED := 255.0
 const CROUCH_SPEED := 128.0
 const BODY_WIDTH := 20.0
@@ -79,6 +85,10 @@ var idle_action := -1
 var next_idle_action := 0
 var step_distance := 0.0
 var floor_surface := "ground"
+var lives := MAX_LIVES
+var lives_hud: LivesHUD
+var hurt_protection := 0.0
+var recovery_time := 0.0
 var crouched := false
 var crouch_pose := 0.0
 var body_shape: CollisionShape2D
@@ -102,6 +112,13 @@ func _ready() -> void:
 	sprite.centered = false
 	add_child(sprite)
 	_draw_pose(IDLE_POSE)
+	lives = clampi(int(get_tree().get_meta(LIVES_META, MAX_LIVES)), 1, MAX_LIVES)
+	var hud := CanvasLayer.new()
+	hud.layer = 2
+	add_child(hud)
+	lives_hud = LivesHUD.new()
+	hud.add_child(lives_hud)
+	lives_hud.show_lives(lives)
 	var progress := ConfigFile.new()
 	if progress.load("user://owl-room.cfg") == OK:
 		roar_unlocked = bool(progress.get_value("room", "roar", false))
@@ -130,13 +147,18 @@ func _unhandled_input(event: InputEvent) -> void:
 		velocity.y = -200.0
 
 func _physics_process(delta: float) -> void:
+	hurt_protection = maxf(hurt_protection - delta, 0.0)
+	if recovery_time > 0.0:
+		recovery_time = maxf(0.0, recovery_time - delta)
+		if recovery_time <= 0.0:
+			_set_lives(MAX_LIVES)
 	roar_cooldown = maxf(0.0, roar_cooldown - delta)
 	bite_cooldown = maxf(0.0, bite_cooldown - delta)
 	if bite_wave > 0.0:
 		bite_wave = maxf(0.0, bite_wave - delta)
 		queue_redraw()
 	hitstun = maxf(0.0, hitstun - delta)
-	modulate.a = 0.56 + absf(sin(hitstun * 59.0)) * 0.39 if hitstun > 0.0 else 1.0
+	modulate.a = 0.58 + absf(sin(hurt_protection * 33.0)) * 0.42 if hurt_protection > 0.0 else 1.0
 	if roar_wave > 0.0:
 		roar_wave = maxf(0.0, roar_wave - delta)
 		queue_redraw()
@@ -353,7 +375,25 @@ func bounce_from_stomp() -> void:
 	jump_buffer = 0.0
 	motion_sound.emit("land", 0.76, "ground")
 
-func stumble_away(from_x: float) -> void:
+func take_hit(from_x: float) -> bool:
+	if hurt_protection > 0.0 or lives <= 0:
+		return false
+	hurt_protection = HIT_PROTECTION
+	_set_lives(lives - 1)
+	motion_sound.emit("hurt", 1.0, floor_surface)
+	if lives == 0:
+		recovery_time = 0.45
+		exhausted.emit()
+	else:
+		_stumble_away(from_x)
+	return true
+
+func _set_lives(count: int) -> void:
+	lives = count
+	get_tree().set_meta(LIVES_META, MAX_LIVES if lives == 0 else lives)
+	lives_hud.show_lives(lives)
+
+func _stumble_away(from_x: float) -> void:
 	hitstun = 0.22
 	velocity = Vector2((1.0 if position.x >= from_x else -1.0) * 165.0, -184.0)
 
