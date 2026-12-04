@@ -8,6 +8,7 @@ const JUMP_SPEED := 425.0
 const BUFFER_TIME := 0.12
 const COYOTE_TIME := 0.095
 const LAND_TIME := 0.095
+const ModelPreview = preload("res://fennec_model_preview.gd")
 const MOTION_SCALE := 0.166
 const IDLE_TEXTURE = preload("res://art/fennec-natural-idle.png")
 const MOTION_TEXTURE = preload("res://art/fennec-natural-motion.png")
@@ -40,6 +41,7 @@ var pose := IDLE_POSE
 var idle: AtlasTexture
 var frames: Array[AtlasTexture] = []
 var sprite: Sprite2D
+var model_preview: ModelPreview
 
 func _ready() -> void:
 	var shape := RectangleShape2D.new()
@@ -56,8 +58,12 @@ func _ready() -> void:
 	sprite.centered = false
 	add_child(sprite)
 	_draw_pose(IDLE_POSE)
+	if get_tree().get_meta("preview_fennec_3d", false):
+		set_model_preview(true)
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("toggle_hero_model") and not event.is_echo():
+		set_model_preview(sprite.visible)
 	if event.is_action_pressed("jump") and not event.is_echo():
 		jump_buffer = BUFFER_TIME
 	if event.is_action_released("jump") and velocity.y < -200.0:
@@ -108,6 +114,18 @@ func _physics_process(delta: float) -> void:
 	else:
 		stride_phase = 0.0
 		_draw_pose(IDLE_POSE)
+	if model_preview != null and model_preview.visible:
+		model_preview.animate(delta, velocity, is_on_floor(), landing_time > 0.0, facing)
+
+func set_model_preview(enabled: bool) -> void:
+	if enabled and model_preview == null:
+		model_preview = ModelPreview.new()
+		add_child(model_preview)
+	if model_preview != null:
+		model_preview.visible = enabled
+		model_preview.viewport.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE if enabled else SubViewport.UPDATE_DISABLED
+	sprite.visible = not enabled
+	get_tree().set_meta("preview_fennec_3d", enabled)
 
 func _atlas(texture: Texture2D, region: Rect2) -> AtlasTexture:
 	var frame := AtlasTexture.new()
