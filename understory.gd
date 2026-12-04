@@ -3,6 +3,7 @@ extends Node2D
 const RouteSign = preload("res://route_sign.gd")
 
 const RestSpot = preload("res://rest_spot.gd")
+const DescentWeb = preload("res://descent_web.gd")
 const Trail = preload("res://trail_transition.gd")
 
 const Fennec = preload("res://fennec.gd")
@@ -83,8 +84,9 @@ func _ready() -> void:
 	add_child(encounters)
 	encounters.configure(fennec, trials, soundscape, "roots")
 	fennec.exhausted.connect(_combat_checkpoint)
+	DescentWeb.place(self, fennec, CREEK_DROP + Vector2(0, 31), 78.0)
 	camera = Camera2D.new()
-	camera.position = Vector2(clampf(checkpoint.x + 55.0, 480.0, WORLD_END - 480.0), 270)
+	camera.position = Vector2(clampf(checkpoint.x + 55.0, 480.0, WORLD_END - 480.0), Depth.CAMERA_Y)
 	add_child(camera)
 	camera.make_current()
 	rest_spot = RestSpot.new()

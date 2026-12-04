@@ -6,6 +6,9 @@ signal roared(origin: Vector2)
 signal bit(origin: Vector2, facing: float)
 signal motion_sound(event: String, strength: float, surface: String)
 
+const ROAR_AIR = preload("res://roar_air.gdshader")
+const ROAR_RADIUS := 150.0
+const ROAR_TIME := 0.45
 const LivesHUD = preload("res://fennec_lives.gd")
 const MAX_LIVES := 3
 const HIT_PROTECTION := 1.05
@@ -143,7 +146,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		motion_sound.emit("bite", 0.80, floor_surface)
 	if roar_unlocked and roar_cooldown <= 0.0 and event.is_action_pressed("roar") and not event.is_echo():
 		roar_cooldown = 2.8
-		roar_wave = 0.45
+		roar_wave = ROAR_TIME
+		_disturb_air()
 		roared.emit(global_position)
 		motion_sound.emit("roar", 1.0, floor_surface)
 	if event.is_action_pressed("toggle_hero_model") and not event.is_echo():
@@ -168,7 +172,6 @@ func _physics_process(delta: float) -> void:
 	modulate.a = 0.58 + absf(sin(hurt_protection * 33.0)) * 0.42 if hurt_protection > 0.0 else 1.0
 	if roar_wave > 0.0:
 		roar_wave = maxf(0.0, roar_wave - delta)
-		queue_redraw()
 	var was_grounded := is_on_floor()
 	_update_crouch(was_grounded)
 	var direction := Input.get_axis("move_left", "move_right")
@@ -439,6 +442,28 @@ func _stumble_away(from_x: float) -> void:
 	hitstun = 0.22
 	velocity = Vector2((1.0 if position.x >= from_x else -1.0) * 165.0, -184.0)
 
+func _disturb_air() -> void:
+	var effect := Node2D.new()
+	effect.position = position - Vector2(0, 18)
+	effect.z_index = 7
+	get_parent().add_child(effect)
+	var capture := BackBufferCopy.new()
+	capture.copy_mode = BackBufferCopy.COPY_MODE_VIEWPORT
+	effect.add_child(capture)
+	var ring := ColorRect.new()
+	var reach := ROAR_RADIUS + 22.0
+	ring.position = -Vector2.ONE * reach
+	ring.size = Vector2.ONE * reach * 2.0
+	ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var material := ShaderMaterial.new()
+	material.shader = ROAR_AIR
+	ring.material = material
+	effect.add_child(ring)
+	var animation := effect.create_tween()
+	animation.tween_method(func(phase: float) -> void: material.set_shader_parameter("phase", phase),
+		0.0, 1.0, ROAR_TIME)
+	animation.tween_callback(effect.queue_free)
+
 func _draw() -> void:
 	if sprint_left > 0.0:
 		draw_line(Vector2(-12, -54), Vector2(12, -54), Color("#26322e"), 3.0, true)
@@ -448,9 +473,3 @@ func _draw() -> void:
 		var arc_start := -0.75 if facing > 0.0 else PI - 0.75
 		draw_arc(Vector2(19.0 * facing, -21.0), 16.0, arc_start, arc_start + 1.5, 14,
 			Color(0.95, 0.83, 0.60, bite_wave / 0.17), 2.2, true)
-	if roar_wave > 0.0:
-		var phase := 1.0 - roar_wave / 0.45
-		var center := Vector2(facing * 12.0, -26.0)
-		draw_arc(center, 20.0 + phase * 101.0, -PI * 0.28 if facing > 0.0 else PI * 0.72,
-			PI * 0.28 if facing > 0.0 else PI * 1.28, 22,
-			Color(0.92, 0.77, 0.43, (1.0 - phase) * 0.85), 2.0, true)

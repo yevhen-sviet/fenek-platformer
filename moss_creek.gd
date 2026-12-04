@@ -62,7 +62,7 @@ func _ready() -> void:
 	encounters.configure(fennec, trials, sounds, "moss")
 	fennec.exhausted.connect(_recover_at_checkpoint)
 	camera = Camera2D.new()
-	camera.position = Vector2(clampf(spawn.x, 480.0, WORLD_END - 480.0), 270)
+	camera.position = Vector2(clampf(spawn.x, 480.0, WORLD_END - 480.0), Depth.CAMERA_Y)
 	add_child(camera)
 	camera.make_current()
 	RouteSign.place(self, fennec, START, Vector2.LEFT, false)

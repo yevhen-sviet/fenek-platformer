@@ -135,7 +135,7 @@ func _bite(origin: Vector2, facing: float) -> void:
 
 func _roar(origin: Vector2) -> void:
 	for enemy in enemies:
-		if enemy.position.distance_to(origin) < 137.0:
+		if enemy.position.distance_to(origin) <= Fennec.ROAR_RADIUS:
 			enemy.push_back(origin.x)
 
 func _drop(node: Node2D) -> void:

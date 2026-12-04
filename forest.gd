@@ -1,6 +1,7 @@
 extends Node2D
 
 const RouteSign = preload("res://route_sign.gd")
+const DescentWeb = preload("res://descent_web.gd")
 const Trail = preload("res://trail_transition.gd")
 
 const Fennec = preload("res://fennec.gd")
@@ -140,10 +141,11 @@ func _ready() -> void:
 		spawn = ROOTS_RETURN
 	fennec.respawn(spawn)
 	_apply_skills()
+	DescentWeb.place(self, fennec, ROOTS_ENTRY + Vector2(0, 31), 78.0)
 	camera = Camera2D.new()
 	add_child(camera)
 	last_camera_x = clampf(spawn.x + 45.0, 480.0, EAST_END - 480.0)
-	camera.position = Vector2(last_camera_x, 270)
+	camera.position = Vector2(last_camera_x, WoodlandDepth.CAMERA_Y)
 	camera.make_current()
 	_build_hud()
 	roots_sign = RouteSign.place(self, fennec, ROOTS_ENTRY, Vector2.DOWN, false, 115.0)

@@ -58,7 +58,7 @@ func _ready() -> void:
 	fennec.respawn(arrival)
 	soundscape = Sound.attach(self, fennec, "forest") as Sound
 	camera = Camera2D.new()
-	camera.position = Vector2(clampf(arrival.x, 480.0, WIDTH - 480.0), 270)
+	camera.position = Vector2(clampf(arrival.x, 480.0, WIDTH - 480.0), Depth.CAMERA_Y)
 	add_child(camera)
 	camera.make_current()
 	Signpost.place(self, fennec, START, Vector2.LEFT)

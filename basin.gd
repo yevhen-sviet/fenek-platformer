@@ -119,7 +119,7 @@ func _ready() -> void:
 	camera = Camera2D.new()
 	add_child(camera)
 	screen_x = clampf(spawn.x + 45.0, 480.0, WORLD_END - 480.0)
-	camera.position = Vector2(screen_x, 270)
+	camera.position = Vector2(screen_x, WoodlandDepth.CAMERA_Y)
 	camera.make_current()
 	rest_spot = RestSpot.new()
 	rest_spot.position = MIDPOINT + Vector2(26, 0)

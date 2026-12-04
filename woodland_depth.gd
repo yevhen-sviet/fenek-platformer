@@ -1,5 +1,6 @@
 extends Node2D
 
+const CAMERA_Y := 250.0
 const TRUNKS = preload("res://art/parallax-trunks.png")
 const ROOTS = preload("res://art/parallax-roots.png")
 const CANOPY = preload("res://art/parallax-canopy.png")
@@ -13,6 +14,7 @@ const LEAF := [
 var far_trees: Node2D
 var near_roots: Node2D
 var front: Node2D
+var near_bank: Node2D
 var hanging: Array[Sprite2D] = []
 var owl_ferns: Array[Sprite2D] = []
 var drifters: Array[Polygon2D] = []
@@ -23,6 +25,7 @@ func build(flooded: bool, world_width: float) -> void:
 	far_trees = _layer(-17)
 	near_roots = _layer(-12)
 	front = _layer(4)
+	near_bank = _layer(5)
 
 	if flooded:
 		_place(far_trees, TRUNKS, Rect2(85, -123, 435, 618), Color(0.61, 0.79, 0.82, 0.56))
@@ -46,6 +49,13 @@ func build(flooded: bool, world_width: float) -> void:
 		_place(front, FERNS, Rect2(1715, 489, 273, 88), Color("#7d9084"))
 		_place(front, FERNS, Rect2(2353, 481, 275, 97), Color("#829589"), true)
 
+	for index in range(0, int(world_width), 760):
+		var x := float(index)
+		var y := 470.0 + fposmod(x * 0.183, 41.0)
+		var tint := Color("#405f56") if flooded else Color("#4c6251")
+		_place(near_bank, ROOTS, Rect2(x - 104, y, 229, 108), Color(tint, 0.88), index % 1520 == 0)
+		_place(near_bank, FERNS, Rect2(x + 65, y - 11, 140, 96), Color(tint, 0.82), index % 1520 != 0)
+
 	hanging.append(_place(front, CANOPY, Rect2(-174, -83, 740, 238), Color("#7a8a86")))
 	hanging.append(_place(front, CANOPY, Rect2(610, -119, 747, 228), Color("#82928a"), true))
 	hanging.append(_place(front, CANOPY, Rect2(1512, -105, 650, 191), Color("#798783")))
@@ -62,6 +72,7 @@ func follow(camera_x: float, seconds: float) -> void:
 	far_trees.position.x = travel * 0.39
 	near_roots.position.x = travel * 0.19
 	front.position.x = -travel * 0.24
+	near_bank.position.x = -travel * 0.38
 	for index in owl_ferns.size():
 		owl_ferns[index].rotation = sin(seconds * 0.88 + index * 1.8) * 0.035
 	for index in hanging.size():
