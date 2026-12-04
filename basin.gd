@@ -35,6 +35,7 @@ var track_found := false
 var sister_rescued := false
 var rescue_in_progress := false
 var hint_time := 0.0
+var recovering := false
 var sister: Sprite2D
 var cage: Node2D
 var pointing_pose: AtlasTexture
@@ -48,6 +49,9 @@ var message := ""
 func _ready() -> void:
 	Controls.register()
 	_load_progress()
+	var factory_progress := ConfigFile.new()
+	if factory_progress.load("user://factory.cfg") == OK:
+		recovering = bool(factory_progress.get_value("factory", "stopped", false))
 	_build_landscape()
 	fennec = Fennec.new()
 	add_child(fennec)
@@ -55,6 +59,9 @@ func _ready() -> void:
 	if get_tree().get_meta("return_from_station", false):
 		get_tree().remove_meta("return_from_station")
 		spawn = CABLE_POST
+	if get_tree().get_meta("factory_epilogue", false):
+		get_tree().remove_meta("factory_epilogue")
+		spawn = TRACKS
 	fennec.respawn(spawn)
 	var skills := ConfigFile.new()
 	if skills.load(SKILLS_PATH) == OK:
@@ -80,6 +87,8 @@ func _sprite(parent: Node, texture: Texture2D, box: Rect2) -> Sprite2D:
 func _build_landscape() -> void:
 	backdrop = _sprite(self, DISTANCE, Rect2(-160, -45, 2330, 640))
 	backdrop.z_index = -20
+	if recovering:
+		backdrop.modulate = Color("#fff1d2")
 	depth = WoodlandDepth.new()
 	add_child(depth)
 	depth.build(true, WORLD_END)
@@ -90,6 +99,7 @@ func _build_landscape() -> void:
 	surface.uv = PackedVector2Array([Vector2.ZERO, Vector2(1, 0), Vector2.ONE, Vector2(0, 1)])
 	var reflection := ShaderMaterial.new()
 	reflection.shader = WATER_EFFECT
+	reflection.set_shader_parameter("recovering", recovering)
 	surface.material = reflection
 	surface.z_index = -10
 	add_child(surface)
@@ -260,7 +270,10 @@ func _process(delta: float) -> void:
 	if fennec.position.distance_to(START) < 70.0:
 		hint = "E · Повернутися на узлісся"
 	elif fennec.position.distance_to(TRACKS) < 75.0:
-		hint = "E · Оглянути сліди" if not track_found else "Сліди другої сестри ведуть далі вздовж води."
+		if recovering:
+			hint = "Скиди зупинено. На воді знову видно світлі відблиски."
+		else:
+			hint = "E · Оглянути сліди" if not track_found else "Сліди другої сестри ведуть далі вздовж води."
 	elif not sister_rescued and fennec.position.distance_to(SHELTER) < 63.0:
 		hint = "E · Відкрити клітку"
 	elif sister_rescued and not rescue_in_progress and fennec.position.distance_to(SISTER_EXIT) < 66.0:

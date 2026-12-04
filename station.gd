@@ -10,6 +10,7 @@ const CAGE = preload("res://art/cage.png")
 const START := Vector2(108, 446)
 const HOLDING := Vector2(815, 177)
 const EXIT := Vector2(883, 177)
+const FACTORY_ENTRY := Vector2(1164, 456)
 const LIMIT := 1250.0
 const SAVE_PATH := "user://cable-station.cfg"
 
@@ -29,14 +30,18 @@ func _ready() -> void:
 	_build_station()
 	fennec = Fennec.new()
 	add_child(fennec)
-	fennec.respawn(START)
+	var spawn := START
+	if get_tree().get_meta("return_from_factory", false):
+		get_tree().remove_meta("return_from_factory")
+		spawn = FACTORY_ENTRY
+	fennec.respawn(spawn)
 	var skills := ConfigFile.new()
 	if skills.load("user://owl-room.cfg") == OK:
 		fennec.jump_limit = 3 if skills.get_value("room", "triple_jump", false) else (2 if skills.get_value("room", "learned", false) else 1)
 		fennec.sprint_unlocked = bool(skills.get_value("room", "sprint", false))
 
 	camera = Camera2D.new()
-	camera.position = Vector2(480, 270)
+	camera.position = Vector2(clampf(spawn.x + 55.0, 480.0, LIMIT - 480.0), 270)
 	add_child(camera)
 	camera.make_current()
 	var hud := CanvasLayer.new()
@@ -127,8 +132,10 @@ func _process(delta: float) -> void:
 	var hint := "Піднімися з нижнього настилу на верхню галерею."
 	if fennec.position.distance_to(START) < 70.0:
 		hint = "E · Повернутися до балки"
+	elif rescued and fennec.position.distance_to(FACTORY_ENTRY) < 76.0:
+		hint = "E · Піти до заводу"
 	elif rescued:
-		hint = "Маму врятовано."
+		hint = "Маму врятовано. Стежка до заводу йде праворуч."
 	elif fennec.position.distance_to(HOLDING) < 64.0:
 		hint = "E · Відкрити клітку"
 	caption.text = hint + "\nA/D або ←/→ · рух    Пробіл · стрибок    R · повернутися до входу"
@@ -144,6 +151,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_tree().change_scene_to_file("res://basin.tscn")
 	elif event.is_action_pressed("interact") and not rescued and fennec.position.distance_to(HOLDING) < 64.0:
 		_rescue()
+	elif event.is_action_pressed("interact") and rescued and fennec.position.distance_to(FACTORY_ENTRY) < 76.0:
+		get_viewport().set_input_as_handled()
+		get_tree().change_scene_to_file("res://factory.tscn")
 
 func _rescue() -> void:
 	rescued = true
