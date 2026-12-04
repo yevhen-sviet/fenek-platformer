@@ -45,7 +45,6 @@ var backdrop: Sprite2D
 var depth: WoodlandDepth
 var volume: WoodlandVolume
 var moving_log: AnimatableBody2D
-var instructions: Label
 var track_light: Polygon2D
 var checkpoint := START
 var rest_spot: RestSpot
@@ -125,11 +124,10 @@ func _ready() -> void:
 	rest_spot = RestSpot.new()
 	rest_spot.position = MIDPOINT + Vector2(26, 0)
 	add_child(rest_spot)
-	RouteSign.place(self, fennec, START, "←", "Узлісся", "Йди стежкою ліворуч")
+	RouteSign.place(self, fennec, START, Vector2.LEFT, false)
 	if roots_open:
-		RouteSign.place(self, fennec, ROOTS_EXIT, "←", "Підлісок", "E · Стежка під коріння")
-	station_sign = RouteSign.place(self, fennec, CABLE_POST, "↑", "Канатна станція", "E · Піднятися на станцію", 108.0)
-	_build_hud()
+		RouteSign.place(self, fennec, ROOTS_EXIT, Vector2.LEFT, true)
+	station_sign = RouteSign.place(self, fennec, CABLE_POST, Vector2.UP, true, 108.0)
 	get_tree().remove_meta(&"enter_from_forest")
 	Trail.enter(self)
 
@@ -292,29 +290,6 @@ func _add_log(rect: Rect2, drifts := false) -> void:
 	_sprite(body, art, Rect2(-4, -rect.size.y * 0.28, rect.size.x + 8.0, rect.size.y))
 	add_child(body)
 
-func _build_hud() -> void:
-	var layer := CanvasLayer.new()
-	add_child(layer)
-	var panel := PanelContainer.new()
-	panel.position = Vector2(136, 14)
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.06, 0.12, 0.13, 0.89)
-	style.set_corner_radius_all(8)
-	style.content_margin_left = 12.0
-	style.content_margin_right = 12.0
-	style.content_margin_top = 7.0
-	style.content_margin_bottom = 7.0
-	panel.add_theme_stylebox_override("panel", style)
-	layer.add_child(panel)
-	var title := Label.new()
-	title.text = "Затоплена балка"
-	panel.add_child(title)
-	instructions = Label.new()
-	instructions.position = Vector2(22, 488)
-	instructions.add_theme_color_override("font_shadow_color", Color.BLACK)
-	instructions.add_theme_constant_override("shadow_offset_y", 2)
-	layer.add_child(instructions)
-
 func _physics_process(delta: float) -> void:
 	if not scene_changing and fennec.is_on_floor() and fennec.velocity.x < 0.0:
 		if fennec.position.x < 59.0:
@@ -342,8 +317,8 @@ func _physics_process(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	trials.update(fennec, delta)
-	var station_condition := "Потрібен потрійний стрибок" if sister_rescued else "Спершу знайди сестру"
-	station_sign.set_access(sister_rescued and fennec.jump_limit >= 3, station_condition)
+	rest_spot.point_out(fennec)
+	station_sign.set_access(sister_rescued and fennec.jump_limit >= 3)
 	if fennec.is_on_floor():
 		if fennec.position.x < 1233.0:
 			channel_origin_reached = true
@@ -370,38 +345,7 @@ func _process(delta: float) -> void:
 	if splash_left > 0.0:
 		splash_left = maxf(splash_left - delta, 0.0)
 		queue_redraw()
-	var hint := "Дістанься до слідів на протилежному березі."
-	if rest_spot.can_rest(fennec):
-		hint = "E · Відпочити й відновити життя"
-	elif rest_spot.glow_time > 0.0:
-		hint = "Життя відновлено."
-	elif fennec.position.distance_to(START) < 70.0:
-		hint = "Стежка ліворуч виводить на узлісся"
-	elif roots_open and fennec.position.distance_to(ROOTS_EXIT) < 59.0:
-		hint = "Стежка під коріння веде до Підліску"
-	elif fennec.webbed:
-		hint = "Павутина сповільнює рух."
-	elif fennec.position.distance_to(TRACKS) < 75.0:
-		if recovering:
-			hint = "Скиди зупинено. На воді знову видно світлі відблиски."
-		else:
-			hint = "E · Оглянути сліди" if not track_found else "Сліди другої сестри ведуть далі вздовж води."
-	elif not sister_rescued and fennec.position.distance_to(SHELTER) < 63.0:
-		hint = "E · Відкрити клітку" if trials.progress["basin_cage"] > 0 else "Засув на сухому боці, ліворуч від клітки."
-	elif sister_rescued and not rescue_in_progress and fennec.position.distance_to(SISTER_EXIT) < 66.0:
-		hint = "E · Подивитися, куди вказує сестра"
-	elif sister_rescued and fennec.position.distance_to(CABLE_POST) < 72.0:
-		hint = "E · Піти до канатної станції" if fennec.jump_limit >= 3 else "Для верхньої галереї вивчи потрійний стрибок у сови."
-	elif sister_rescued:
-		hint = "Другу сестру врятовано."
-	elif fennec.position.x > TRACKS.x:
-		hint = "Пройди далі вздовж берега."
-	elif fennec.position.x > MIDPOINT.x and fennec.position.x < 1233.0:
-		hint = "Shift · Розженися до краю, потім стрибни й повтори стрибок над водою."
-	var combat_controls := "    F · укус" if encounters != null else ""
-	if encounters != null and fennec.roar_unlocked:
-		combat_controls += "    Q · рев"
-	instructions.text = hint + ("    " + message if not message.is_empty() else "") + "\nA/D або ←/→ · рух    Пробіл · стрибок    Shift · розгін до 2 с" + combat_controls + "    R · до входу"
+
 
 func _combat_checkpoint() -> void:
 	fennec.respawn(checkpoint)

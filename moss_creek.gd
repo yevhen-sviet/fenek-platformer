@@ -20,6 +20,7 @@ const Ferns = preload("res://art/fern-framing.png")
 const START := Vector2(106, 435)
 const CAMP := Vector2(1820, 431)
 const FAR_TRAIL := Vector2(3975, 422)
+const REED_TRAIL := Vector2(4234, 428)
 const WORLD_END := 4310.0
 
 var fennec: Fennec
@@ -33,7 +34,6 @@ var volume: Volume
 var branches: Array[Sprite2D] = []
 var bridge: StaticBody2D
 var checkpoint := START
-var caption: Label
 var clock := 0.0
 var leaving := false
 
@@ -48,7 +48,9 @@ func _ready() -> void:
 	trials.task_completed.connect(_on_task_completed)
 	fennec = Fennec.new()
 	add_child(fennec)
-	fennec.respawn(START)
+	var spawn := REED_TRAIL - Vector2(55, 4) if get_tree().has_meta(&"return_from_reeds") else START
+	get_tree().remove_meta(&"return_from_reeds")
+	fennec.respawn(spawn)
 	Trail.arrive_below(fennec, START)
 	var save := ConfigFile.new()
 	save.load(Trials.SAVE_PATH)
@@ -60,12 +62,12 @@ func _ready() -> void:
 	encounters.configure(fennec, trials, sounds, "moss")
 	fennec.exhausted.connect(_recover_at_checkpoint)
 	camera = Camera2D.new()
-	camera.position = Vector2(480, 270)
+	camera.position = Vector2(clampf(spawn.x, 480.0, WORLD_END - 480.0), 270)
 	add_child(camera)
 	camera.make_current()
-	RouteSign.place(self, fennec, START, "←", "Підлісок", "Йди стежкою ліворуч")
-	exit_sign = RouteSign.place(self, fennec, FAR_TRAIL, "→", "Підлісок", "E · Коротка стежка")
-	_build_hud()
+	RouteSign.place(self, fennec, START, Vector2.LEFT, false)
+	exit_sign = RouteSign.place(self, fennec, FAR_TRAIL, Vector2.RIGHT, true)
+	RouteSign.place(self, fennec, REED_TRAIL, Vector2.RIGHT)
 	Trail.enter(self)
 
 func _build_landscape() -> void:
@@ -163,19 +165,6 @@ func _lower_branch() -> void:
 		volume.build_root_support(Vector2(1620, 450), 22.0, Vector2(1625, 416))
 		bridge = _platform(Rect2(1434, 412, 192, 34), true)
 
-func _build_hud() -> void:
-	var hud := CanvasLayer.new()
-	add_child(hud)
-	var title := Label.new()
-	title.text = "Моховий струмок"
-	title.position = Vector2(140, 19)
-	hud.add_child(title)
-	caption = Label.new()
-	caption.position = Vector2(20, 489)
-	caption.add_theme_color_override("font_shadow_color", Color.BLACK)
-	caption.add_theme_constant_override("shadow_offset_y", 2)
-	hud.add_child(caption)
-
 func _physics_process(_delta: float) -> void:
 	if leaving:
 		return
@@ -187,6 +176,9 @@ func _physics_process(_delta: float) -> void:
 			checkpoint = CAMP
 		elif fennec.position.x < 52.0 and fennec.velocity.x < 0:
 			_go_back()
+		elif fennec.position.x > REED_TRAIL.x and fennec.velocity.x > 0.0:
+			leaving = true
+			Trail.travel(self, "res://reed_hollows.tscn", &"enter_reeds")
 
 func _recover_at_checkpoint() -> void:
 	fennec.respawn(checkpoint)
@@ -195,26 +187,14 @@ func _recover_at_checkpoint() -> void:
 func _process(delta: float) -> void:
 	clock += delta
 	trials.update(fennec, delta)
-	exit_sign.set_access(trials.completed["moss_lookout"], "E · Відкрити коротку стежку")
+	exit_sign.set_access(trials.completed["moss_lookout"])
 	camera.position.x = lerpf(camera.position.x, clampf(fennec.position.x + 54.0, 480.0, WORLD_END - 480.0), minf(delta * 6.0, 1.0))
 	backdrop.position.x = 1300.0 + (camera.position.x - 480.0) * 0.52
 	depth.follow(camera.position.x, clock)
 	volume.follow(camera.position)
 	for fallback in branches:
 		fallback.visible = volume.stage == null or not volume.enabled
-	var hint := "Стежка вздовж струмка веде до гребеня."
-	if fennec.position.x < 168.0:
-		hint = "Ліворуч — назад до Підліску."
-	elif fennec.position.x > 585.0 and fennec.position.x < 950.0:
-		hint = "S / ↓ · Прокрадись у папороті або перестрибни жука."
-	elif fennec.position.x > 2390.0 and fennec.position.x < 2750.0:
-		hint = "Пробіл біля стовбура · відштовхнись до протилежної стіни."
-	elif fennec.position.x > 2990.0 and fennec.position.x < 3360.0:
-		hint = "У жука міцний панцир. Настрибни зверху або кусай ззаду."
-	elif fennec.position.distance_to(FAR_TRAIL) < 94.0 and trials.completed["moss_lookout"]:
-		hint = "E · Повернутися короткою стежкою до Підліску"
-	caption.text = hint + "
-A/D або ←/→ · рух    Пробіл · стрибок    S / ↓ · пригнутись    E · взаємодія    F · укус    R · до входу"
+
 
 func _unhandled_input(event: InputEvent) -> void:
 	if leaving or event.is_echo():

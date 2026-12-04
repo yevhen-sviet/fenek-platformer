@@ -44,7 +44,6 @@ var first_bridge: StaticBody2D
 var ridge_bridge: StaticBody2D
 var checkpoint := START
 var rest_spot: RestSpot
-var caption: Label
 var warning := 0.0
 var time := 0.0
 var leaving := false
@@ -91,10 +90,9 @@ func _ready() -> void:
 	rest_spot = RestSpot.new()
 	rest_spot.position = BRAMBLE_CHECKPOINT
 	add_child(rest_spot)
-	RouteSign.place(self, fennec, START, "←", "Узлісся", "Йди стежкою ліворуч")
-	RouteSign.place(self, fennec, CREEK_DROP, "↓", "Моховий струмок", "Ступи у провал", 115.0)
-	exit_sign = RouteSign.place(self, fennec, BASIN_GATE, "→", "Дальній берег балки", "Йди стежкою праворуч")
-	_build_hud()
+	RouteSign.place(self, fennec, START, Vector2.LEFT, false)
+	RouteSign.place(self, fennec, CREEK_DROP, Vector2.DOWN, false, 115.0)
+	exit_sign = RouteSign.place(self, fennec, BASIN_GATE, Vector2.RIGHT, false)
 	Trail.enter(self)
 
 func _sprite(parent: Node, art: Texture2D, box: Rect2, order := 0) -> Sprite2D:
@@ -227,21 +225,6 @@ func _open_east(animate: bool) -> void:
 	else:
 		east_gate.position.y = 257.0
 
-func _build_hud() -> void:
-	var overlay := CanvasLayer.new()
-	add_child(overlay)
-	var title := Label.new()
-	title.text = "Підлісок під корінням"
-	title.position = Vector2(140, 19)
-	title.add_theme_color_override("font_shadow_color", Color.BLACK)
-	title.add_theme_constant_override("shadow_offset_y", 2)
-	overlay.add_child(title)
-	caption = Label.new()
-	caption.position = Vector2(20, 489)
-	caption.add_theme_color_override("font_shadow_color", Color.BLACK)
-	caption.add_theme_constant_override("shadow_offset_y", 2)
-	overlay.add_child(caption)
-
 func _physics_process(delta: float) -> void:
 	warning = maxf(0.0, warning - delta)
 	var x := fennec.position.x
@@ -270,35 +253,15 @@ func _combat_checkpoint() -> void:
 func _process(delta: float) -> void:
 	time += delta
 	trials.update(fennec, delta)
-	exit_sign.set_access(trials.completed["roots_gate"], "Відкрий засув біля брами")
+	rest_spot.point_out(fennec)
+	exit_sign.set_access(trials.completed["roots_gate"])
 	camera.position.x = lerpf(camera.position.x, clampf(fennec.position.x + 53.0, 480.0, WORLD_END - 480.0), minf(delta * 6.0, 1.0))
 	backdrop.position.x = 790.0 + (camera.position.x - 480.0) * 0.56
 	depth.follow(camera.position.x, time)
 	volume.follow(camera.position)
 	for fallback in branch_sprites:
 		fallback.visible = volume.stage == null or not volume.enabled
-	var hint := "Під корінням є стежка до дальнього берега балки."
-	if rest_spot.can_rest(fennec):
-		hint = "E · Відпочити й відновити життя"
-	elif rest_spot.glow_time > 0.0:
-		hint = "Життя відновлено."
-	elif fennec.position.distance_to(START) < 63.0:
-		hint = "Стежка ліворуч виводить на узлісся"
-	elif fennec.position.distance_to(EAST_GATE) < 70.0 and not trials.completed["roots_upper"]:
-		hint = "Спершу дістанься засуву на верхньому корені."
-	elif fennec.position.distance_to(BASIN_GATE) < 72.0 and trials.completed["roots_gate"]:
-		hint = "Йди праворуч до дальнього берега балки"
-	elif fennec.position.distance_to(CREEK_DROP) < 90.0:
-		hint = "↓ Моховий струмок. Ступи в провал або перестрибни його, щоб лишитися в Підліску."
-	elif fennec.position.x > 510.0 and fennec.position.x < 660.0 and fennec.position.y > 419.0:
-		hint = "S / ↓ · Під коренем до схованки" if not trials.completed["roots_fork"] else "S / ↓ · Пройти під низьким коренем"
-	elif fennec.position.x > 415.0 and fennec.position.x < 640.0:
-		hint = "Верхній корінь — заскочи, щоб оглянути розвилку." if not trials.completed["roots_fork"] else "По верхньому кореню можна обійти низький прохід."
-	elif fennec.webbed:
-		hint = "S / ↓ · Сховайся в папороті або обійди павутину верхнім коренем."
-	elif warning > 0.0:
-		hint = "Перестрибни колючки. Почни стрибок перед їхнім краєм."
-	caption.text = hint + "\nA/D або ←/→ · рух    Пробіл · стрибок    S / ↓ · пригнутись    E · взаємодія    F · укус    R · до входу"
+
 
 func _unhandled_input(event: InputEvent) -> void:
 	if leaving or event.is_echo():

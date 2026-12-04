@@ -1,65 +1,65 @@
 extends Node2D
 
-const WIDTH := 216.0
 const OPEN := Color("#ebd29c")
-const LOCKED := Color("#e0aa81")
+const LOCKED := Color("#d49f7b")
+const PANEL := Color("#172a29e8")
 
 var actor: Node2D
-var destination: Label
-var instruction: Label
-var open_instruction: String
+var direction := Vector2.RIGHT
+var lift := 80.0
+var available := true
+var interact := false
 
-static func place(room: Node, player: Node2D, at: Vector2, arrow: String,
-		name_text: String, action: String, rise := 105.0) -> Node2D:
+static func place(room: Node, player: Node2D, at: Vector2, arrow: Vector2,
+		press := false, rise := 80.0) -> Node2D:
 	var sign := new()
 	sign.actor = player
 	sign.position = at
+	sign.direction = arrow
+	sign.interact = press
+	sign.lift = rise
 	sign.z_index = 8
-	sign.open_instruction = action
-	sign._build(arrow + "  " + name_text, rise, -26.0 if arrow == "→" else 0.0)
 	room.add_child(sign)
 	return sign
 
-func _build(heading: String, rise: float, shift: float) -> void:
-	var panel := PanelContainer.new()
-	panel.position = Vector2(maxf(-WIDTH * 0.5 + shift, 12.0 - position.x), -rise)
-	panel.custom_minimum_size.x = WIDTH
-	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color("#192827f2")
-	style.border_color = Color("#808776")
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(7)
-	style.content_margin_top = 4
-	style.content_margin_bottom = 5
-	panel.add_theme_stylebox_override("panel", style)
-	add_child(panel)
-
-	var stack := VBoxContainer.new()
-	stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	stack.add_theme_constant_override("separation", 1)
-	panel.add_child(stack)
-	destination = _label(stack, 16)
-	destination.text = heading
-	instruction = _label(stack, 13)
-	set_access(true)
-
-func _label(parent: Control, font_size: int) -> Label:
-	var label := Label.new()
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label.add_theme_font_size_override("font_size", font_size)
-	parent.add_child(label)
-	return label
-
-func set_access(available: bool, condition := "") -> void:
-	var caption := open_instruction if available else condition
-	if instruction.text == caption:
-		return
-	instruction.text = caption
-	destination.add_theme_color_override("font_color", OPEN if available else LOCKED)
-	instruction.add_theme_color_override("font_color", Color("#e0e8d9") if available else LOCKED)
+func set_access(value: bool) -> void:
+	if available != value:
+		available = value
+		queue_redraw()
 
 func _process(_delta: float) -> void:
 	var distance := actor.global_position.distance_to(global_position)
-	modulate.a = 1.0 - smoothstep(275.0, 495.0, distance)
+	modulate.a = 1.0 - smoothstep(220.0, 420.0, distance)
+
+func _draw() -> void:
+	var center := Vector2(0, -lift)
+	var tone := OPEN if available else LOCKED
+	draw_circle(center, 18, PANEL, true, -1.0, true)
+	draw_arc(center, 17.5, 0, TAU, 30, tone, 1.2, true)
+	if not available:
+		draw_lock(self, center, tone)
+	elif interact:
+		draw_hand(self, center, tone)
+	else:
+		var tip := center + direction * 8.0
+		draw_line(center - direction * 8.0, tip, tone, 2.3, true)
+		draw_polyline(PackedVector2Array([tip - direction * 6.0 + direction.orthogonal() * 5.0,
+			tip, tip - direction * 6.0 - direction.orthogonal() * 5.0]), tone, 2.3, true)
+	if interact or not available:
+		var tip := center + direction * 26.0
+		draw_polyline(PackedVector2Array([tip - direction * 5 + direction.orthogonal() * 4,
+			tip, tip - direction * 5 - direction.orthogonal() * 4]), tone, 1.5, true)
+	draw_line(center + Vector2(0, 19), center + Vector2(0, 33), Color(tone, 0.6), 1.2, true)
+
+static func draw_hand(item: CanvasItem, at: Vector2, tone: Color) -> void:
+	var fingers := PackedVector2Array([Vector2(-7, 1), Vector2(-4, 7), Vector2(5, 7),
+		Vector2(8, 2), Vector2(8, -1), Vector2(4, -2), Vector2(1, -2),
+		Vector2(1, -9), Vector2(-2, -9), Vector2(-2, 1), Vector2(-5, -2), Vector2(-7, 1)])
+	var stroke := PackedVector2Array()
+	for point in fingers:
+		stroke.append(at + point)
+	item.draw_polyline(stroke, tone, 1.6, true)
+
+static func draw_lock(item: CanvasItem, at: Vector2, tone: Color) -> void:
+	item.draw_arc(at + Vector2(0, -2), 4, PI, TAU, 14, tone, 1.5, true)
+	item.draw_rect(Rect2(at + Vector2(-6, -2), Vector2(12, 9)), tone, false, 1.5)

@@ -58,6 +58,26 @@ static func moss_creek() -> Array:
 			_press(3975, 422, "E · Відкрити коротку стежку до Підліску")])
 	]
 
+static func forest_puzzles(terraces: bool) -> Array:
+	var prefix := "terrace_" if terraces else "reed_"
+	if terraces:
+		return [
+			_task(prefix + "0", "", Vector2(510, 440), [_press(410, 440, ""), _land(625, 370, "", 36.0)]),
+			_task(prefix + "1", "", Vector2(1180, 440), [_land(1060, 374, "", 35.0), _press(1280, 440, "")]),
+			_task(prefix + "2", "", Vector2(1910, 440), [_press(1790, 440, ""), _press(1995, 440, "")]),
+			_task(prefix + "3", "", Vector2(2740, 440), [_land(2560, 375, "", 33.0), _land(2760, 311, "", 32.0)]),
+			_task(prefix + "4", "", Vector2(3500, 440), [_press(3380, 440, ""), _press(3600, 440, "")])
+		]
+	return [
+		_task(prefix + "0", "", Vector2(510, 440), [_press(415, 440, "")]),
+		_task(prefix + "1", "", Vector2(1180, 440), [_press(1000, 440, ""), _press(1230, 440, "")]),
+		_task(prefix + "2", "", Vector2(1910, 440), [
+			{"at": Vector2(1810, 440), "mode": "crouch", "hint": "", "radius": 34.0},
+			_press(1980, 440, "")]),
+		_task(prefix + "3", "", Vector2(2690, 440), [_land(2535, 368, "", 34.0), _land(2735, 309, "", 33.0)]),
+		_task(prefix + "4", "", Vector2(3500, 440), [_press(3380, 440, ""), _land(3595, 370, "", 34.0)])
+	]
+
 static func station() -> Array:
 	return [
 		_task("station_ramp", "Підхід до станції", Vector2(293, 452), [

@@ -1,5 +1,7 @@
 extends Node2D
 
+const Glyph = preload("res://route_sign.gd")
+
 signal wallet_changed(balance: int)
 signal task_completed(id: String)
 signal action_taken(id: String, step_index: int)
@@ -13,19 +15,10 @@ var completed: Dictionary = {}
 var progress: Dictionary = {}
 var markers: Dictionary = {}
 var wallet := 0
-var toast_time := 0.0
 var clock := 0.0
-var display: Label
 
 func setup(layout: Array, legacy: Array[String] = []) -> void:
 	tasks = layout
-	var hud := CanvasLayer.new()
-	add_child(hud)
-	display = Label.new()
-	display.position = Vector2(21, 54)
-	display.add_theme_color_override("font_shadow_color", Color.BLACK)
-	display.add_theme_constant_override("shadow_offset_y", 2)
-	hud.add_child(display)
 	var file := ConfigFile.new()
 	file.load(SAVE_PATH)
 	wallet = int(file.get_value("room", "wallet", 0))
@@ -37,7 +30,7 @@ func setup(layout: Array, legacy: Array[String] = []) -> void:
 		progress[id] = 0
 		var icons: Array[Node2D] = []
 		for step in task.steps:
-			var icon := _marker(step.at, step.mode == "press")
+			var icon := _marker(step.at, step.mode)
 			icons.append(icon)
 		markers[id] = icons
 		_refresh(id)
@@ -46,7 +39,7 @@ func setup(layout: Array, legacy: Array[String] = []) -> void:
 		if result != OK:
 			push_warning("Не вдалося перенести монети: %s" % error_string(result))
 
-func _marker(at: Vector2, interactable: bool) -> Node2D:
+func _marker(at: Vector2, mode: String) -> Node2D:
 	var root := Node2D.new()
 	root.position = at + Vector2(0, -9)
 	root.z_index = 3
@@ -55,14 +48,14 @@ func _marker(at: Vector2, interactable: bool) -> Node2D:
 	rim.points = PackedVector2Array([Vector2(-6, 0), Vector2(0, -7), Vector2(6, 0), Vector2(0, 7), Vector2(-6, 0)])
 	rim.width = 1.6
 	rim.antialiased = true
-	rim.default_color = GOLD if interactable else COPPER
+	rim.default_color = GOLD if mode == "press" else COPPER
 	root.add_child(rim)
-	if interactable:
-		var stem := Line2D.new()
-		stem.points = PackedVector2Array([Vector2(0, -5), Vector2(0, 5)])
-		stem.width = 1.5
-		stem.default_color = GOLD
-		root.add_child(stem)
+	if mode == "press":
+		root.draw.connect(func() -> void: Glyph.draw_hand(root, Vector2(0, -16), GOLD))
+	elif mode == "crouch":
+		root.draw.connect(func() -> void:
+			root.draw_polyline(PackedVector2Array([Vector2(-7, -21), Vector2(0, -14), Vector2(7, -21)]),
+				GOLD, 2, true))
 	return root
 
 func _refresh(id: String) -> void:
@@ -72,7 +65,6 @@ func _refresh(id: String) -> void:
 
 func update(actor: CharacterBody2D, delta: float) -> void:
 	clock += delta
-	toast_time = maxf(0.0, toast_time - delta)
 	for task in tasks:
 		var id: String = task.id
 		if completed[id] or task.steps.is_empty():
@@ -83,7 +75,6 @@ func update(actor: CharacterBody2D, delta: float) -> void:
 		var stance_matches: bool = step.mode == "land" or (step.mode == "crouch" and actor.get("crouched") == true)
 		if stance_matches and actor.is_on_floor() and actor.position.distance_to(step.at) <= step.get("radius", 28.0):
 			_advance(task, actor.position)
-	display.text = caption(actor.position)
 
 func interact(actor: CharacterBody2D) -> bool:
 	var closest := 48.0
@@ -139,7 +130,6 @@ func _record_coin(section: String, id: String, at: Vector2) -> bool:
 		push_warning("Не вдалося записати монету: %s" % error_string(result))
 		return false
 	wallet = balance
-	toast_time = 2.2
 	_show_coin(at)
 	wallet_changed.emit(wallet)
 	return true
@@ -158,26 +148,3 @@ func _show_coin(at: Vector2) -> void:
 	motion.tween_property(coin, "position:y", coin.position.y - 27.0, 0.72)
 	motion.tween_property(coin, "modulate:a", 0.0, 0.72).set_ease(Tween.EASE_IN)
 	motion.chain().tween_callback(coin.queue_free)
-
-func caption(at: Vector2) -> String:
-	if toast_time > 0.0:
-		return "+1 монета для совиної крамниці"
-	var selected: Dictionary = {}
-	var distance := INF
-	for task in tasks:
-		var anchor: Vector2 = task.anchor
-		if not task.steps.is_empty() and not completed[task.id]:
-			anchor = task.steps[progress[task.id]].at
-		var candidate := (anchor - at) * Vector2(1.0, 1.25)
-		if candidate.length_squared() < distance:
-			distance = candidate.length_squared()
-			selected = task
-	if selected.is_empty():
-		return ""
-	var stamp := "%d/5 · %s" % [tasks.find(selected) + 1, selected.title]
-	if completed[selected.id]:
-		return stamp + " · монету отримано"
-	if selected.steps.is_empty():
-		return stamp
-	var step: Dictionary = selected.steps[progress[selected.id]]
-	return stamp + " · " + step.hint

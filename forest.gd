@@ -99,8 +99,8 @@ var pointing_texture: AtlasTexture
 var rescue_in_progress := false
 var hint_time := 0.0
 var time := 0.0
-var status: Label
 var prompt: Label
+var coin_strip: Control
 var roots_sign: RouteSign
 var roots_glow: Sprite2D
 var shaft_cover: Node2D
@@ -145,9 +145,9 @@ func _ready() -> void:
 	camera.position = Vector2(last_camera_x, 270)
 	camera.make_current()
 	_build_hud()
-	roots_sign = RouteSign.place(self, fennec, ROOTS_ENTRY, "↓", "Підлісок", "Ступи у розлом", 115.0)
-	roots_sign.set_access(learned, "Потрібен подвійний стрибок")
-	RouteSign.place(self, fennec, BASIN_ENTRY, "→", "Затоплена балка", "Йди стежкою праворуч")
+	roots_sign = RouteSign.place(self, fennec, ROOTS_ENTRY, Vector2.DOWN, false, 115.0)
+	roots_sign.set_access(learned)
+	RouteSign.place(self, fennec, BASIN_ENTRY, Vector2.RIGHT, false)
 	Trail.enter(self)
 	if sister_rescued:
 		message = "Сестру врятовано."
@@ -395,41 +395,46 @@ func _point_east() -> void:
 func _build_hud() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
-	var panel := PanelContainer.new()
-	panel.position = Vector2(136, 14)
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.09, 0.13, 0.10, 0.88)
+	style.bg_color = Color("#192827f2")
 	style.set_corner_radius_all(8)
 	style.content_margin_left = 12.0
 	style.content_margin_right = 12.0
 	style.content_margin_top = 7.0
 	style.content_margin_bottom = 7.0
-	panel.add_theme_stylebox_override("panel", style)
-	layer.add_child(panel)
-	status = Label.new()
-	panel.add_child(status)
 	prompt = Label.new()
-	prompt.position = Vector2(21, 488)
-	prompt.add_theme_color_override("font_shadow_color", Color.BLACK)
-	prompt.add_theme_constant_override("shadow_offset_y", 2)
-	layer.add_child(prompt)
+	prompt.text = "E · Відкрити навички"
+	prompt.position = SHOP + Vector2(-85, -95)
+	prompt.z_index = 8
+	prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	prompt.add_theme_color_override("font_outline_color", Color("#152524"))
+	prompt.add_theme_constant_override("outline_size", 7)
+	add_child(prompt)
 	catalogue = PanelContainer.new()
 	catalogue.position = Vector2(20, 64)
 	catalogue.add_theme_stylebox_override("panel", style)
 	layer.add_child(catalogue)
 	var entries := VBoxContainer.new()
 	catalogue.add_child(entries)
-	var heading := Label.new()
-	heading.text = "Дупло сови"
-	entries.add_child(heading)
+	coin_strip = Control.new()
+	coin_strip.custom_minimum_size = Vector2(192, 18)
+	coin_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	coin_strip.draw.connect(_draw_wallet)
+	entries.add_child(coin_strip)
 	for index in SHOP_SKILLS.size():
 		var button := Button.new()
+		button.custom_minimum_size = Vector2(192, 46)
+		button.draw.connect(_draw_skill.bind(button, index))
 		button.focus_mode = Control.FOCUS_NONE
 		button.pressed.connect(_buy_skill.bind(index))
 		entries.add_child(button)
 		skill_buttons.append(button)
 	var close := Button.new()
-	close.text = "Закрити · E / Esc"
+	close.custom_minimum_size.y = 31
+	close.draw.connect(func() -> void:
+		var at := close.size * 0.5
+		close.draw_line(at + Vector2(-6, -6), at + Vector2(6, 6), Color.WHITE, 2.0, true)
+		close.draw_line(at + Vector2(-6, 6), at + Vector2(6, -6), Color.WHITE, 2.0, true))
 	close.focus_mode = Control.FOCUS_NONE
 	close.pressed.connect(_set_catalogue.bind(false))
 	entries.add_child(close)
@@ -437,7 +442,7 @@ func _build_hud() -> void:
 
 func _set_catalogue(open: bool) -> void:
 	catalogue.visible = open
-	trials.display.visible = not open
+	prompt.visible = not open and fennec.position.distance_to(SHOP) < 66.0
 	fennec.set_physics_process(not open)
 	fennec.set_process_unhandled_input(not open)
 	if open:
@@ -446,17 +451,47 @@ func _set_catalogue(open: bool) -> void:
 		_refresh_catalogue()
 
 func _refresh_catalogue() -> void:
+	coin_strip.custom_minimum_size.y = 18.0 + 12.0 * floorf(wallet / 14.0)
+	coin_strip.queue_redraw()
 	var owned := [learned, triple_jump, sprint, roar]
 	for index in skill_buttons.size():
 		var cost := _skill_cost(index)
 		var prerequisite := index == 0 or (sister_rescued and (index != 3 or (sprint and triple_jump)))
-		var detail := "%d зн." % cost
-		if owned[index]:
-			detail = "вивчено"
-		elif not prerequisite:
-			detail = "після потрійного стрибка й надшвидкості" if index == 3 else "після порятунку сестри"
-		skill_buttons[index].text = "%d · %s · %s" % [index + 1, SHOP_SKILLS[index], detail]
+		skill_buttons[index].set_meta("owned", owned[index])
+		skill_buttons[index].set_meta("locked", not prerequisite)
 		skill_buttons[index].disabled = owned[index] or not prerequisite or wallet < cost
+		skill_buttons[index].queue_redraw()
+
+func _draw_wallet() -> void:
+	var gold := Color("#ebd29c")
+	coin_strip.draw_circle(Vector2(8, 8), 5, gold, false, 1.5, true)
+	for coin in wallet:
+		var at := Vector2(25 + (coin % 14) * 11, 8 + floorf(coin / 14.0) * 12)
+		coin_strip.draw_circle(at, 3.4, gold, true, -1.0, true)
+
+func _draw_skill(button: Button, index: int) -> void:
+	var color := Color("#ebd29c") if not button.disabled else Color("#a3a99a")
+	var at := Vector2(25, button.size.y * 0.5)
+	if index < 2:
+		for step in index + 2:
+			var tip := at + Vector2(0, -8 + step * 8)
+			button.draw_polyline(PackedVector2Array([tip + Vector2(-7, 5), tip, tip + Vector2(7, 5)]), color, 2.0, true)
+	elif index == 2:
+		for step in 3:
+			var x := at.x - 12 + step * 8
+			button.draw_line(Vector2(x, at.y + 5), Vector2(x + 10, at.y - 5), color, 2.0, true)
+	else:
+		for radius in [5, 9, 14]:
+			button.draw_arc(at, radius, -0.75, 0.75, 12, color, 1.8, true)
+	if button.get_meta("locked", false):
+		RouteSign.draw_lock(button, Vector2(154, at.y), color)
+	elif button.get_meta("owned", false):
+		button.draw_polyline(PackedVector2Array([Vector2(146, at.y), Vector2(151, at.y + 5),
+			Vector2(164, at.y - 7)]), color, 2.0, true)
+	else:
+		for coin in _skill_cost(index):
+			var center := Vector2(104 + coin * 18, at.y)
+			button.draw_circle(center, 5.0, color, coin < wallet, -1.0 if coin < wallet else 1.3, true)
 
 func _skill_cost(index: int) -> int:
 	return [COST, ADVANCED_COST, ADVANCED_COST, ROAR_COST][index]
@@ -510,27 +545,10 @@ func _process(delta: float) -> void:
 		_save()
 		trials.award("grove_ravine", fennec.position)
 	fennec.position.x = clampf(fennec.position.x, 12.0, EAST_END - 12.0)
-	status.text = "Знахідки %d   ·   Стрибок ×%d" % [wallet, fennec.jump_limit]
 	if not leaving and not catalogue.visible and fennec.is_on_floor() and fennec.velocity.x > 0.0:
 		if fennec.position.x > BASIN_ENTRY.x + 42.0:
 			_travel(BASIN_PATH, &"enter_from_forest")
-	var action_hint := ""
-	if fennec.position.distance_to(SHOP) < 66.0:
-		action_hint = "E · Дупло сови    "
-	elif not sister_rescued and fennec.position.distance_to(LOOKOUT) < 55.0:
-		action_hint = "E · Відкрити клітку    " if trials.progress["grove_canopy"] > 0 else "Засув на нижній гілці.    "
-	elif sister_rescued and not rescue_in_progress and fennec.position.distance_to(SISTER_EXIT) < 55.0:
-		action_hint = "E · Подивитися, куди вказує сестра    "
-	elif fennec.position.distance_to(BASIN_ENTRY) < 78.0:
-		action_hint = "Продовжуй праворуч до Затопленої балки    "
-	elif fennec.position.distance_to(ROOTS_ENTRY) < 65.0:
-		action_hint = "Ступи в розлом, щоб спуститися до Підліску    " if learned else "Для Підліску потрібен подвійний стрибок.    "
-		if message == ROOTS_GUIDANCE:
-			message = ""
-	elif not crossed_gap and fennec.position.x > EAST_START.x and fennec.position.x < FAR_BANK:
-		action_hint = "Набери швидкість до краю яру. " if sprint else "Для яру потрібна надшвидкість. Крамниця ліворуч. "
-	var sprint_hint := "    Shift · розгін до 2 с" if sprint else ""
-	prompt.text = action_hint + message + "\nA/D або ←/→ · рух    Пробіл · стрибок" + sprint_hint + "    R · повернутися"
+	prompt.visible = not catalogue.visible and fennec.position.distance_to(SHOP) < 66.0
 
 func _unhandled_input(event: InputEvent) -> void:
 	if leaving or fennec == null or event.is_echo():

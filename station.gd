@@ -26,7 +26,6 @@ var camera: Camera2D
 var backdrop: Sprite2D
 var mother: Sprite2D
 var cage: Node2D
-var caption: Label
 var rescued := false
 var trials: RoomTrials
 var freight: Sprite2D
@@ -69,22 +68,8 @@ func _ready() -> void:
 	camera.position = Vector2(clampf(spawn.x + 55.0, 480.0, LIMIT - 480.0), 270)
 	add_child(camera)
 	camera.make_current()
-	RouteSign.place(self, fennec, START, "←", "Затоплена балка", "E · Повернутися")
-	factory_sign = RouteSign.place(self, fennec, FACTORY_ENTRY, "→", "Завод", "E · Піти до заводу")
-	var hud := CanvasLayer.new()
-	add_child(hud)
-	var title := Label.new()
-	title.text = "Канатна станція"
-	title.position = Vector2(140, 19)
-	title.add_theme_color_override("font_shadow_color", Color.BLACK)
-	title.add_theme_constant_override("shadow_offset_y", 2)
-	hud.add_child(title)
-	caption = Label.new()
-	caption.position = Vector2(22, 489)
-	caption.add_theme_color_override("font_shadow_color", Color.BLACK)
-	caption.add_theme_constant_override("shadow_offset_y", 2)
-	hud.add_child(caption)
-
+	RouteSign.place(self, fennec, START, Vector2.LEFT, true)
+	factory_sign = RouteSign.place(self, fennec, FACTORY_ENTRY, Vector2.RIGHT, true)
 func _build_station() -> void:
 	backdrop = _sprite(self, PANORAMA, Rect2(-125, -36, 1550, 596))
 	backdrop.z_index = -20
@@ -188,19 +173,10 @@ func _physics_process(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	trials.update(fennec, delta)
-	factory_sign.set_access(rescued, "Потрібно врятувати маму")
+	factory_sign.set_access(rescued)
 	camera.position.x = lerpf(camera.position.x, clampf(fennec.position.x + 55.0, 480.0, LIMIT - 480.0), minf(delta * 6.0, 1.0))
 	backdrop.position.x = 650.0 + (camera.position.x - 480.0) * 0.63
-	var hint := "Піднімися з нижнього настилу на верхню галерею."
-	if fennec.position.distance_to(START) < 70.0:
-		hint = "E · Повернутися до балки"
-	elif rescued and fennec.position.distance_to(FACTORY_ENTRY) < 76.0:
-		hint = "E · Піти до заводу"
-	elif rescued:
-		hint = "Маму врятовано. Стежка до заводу йде праворуч."
-	elif fennec.position.distance_to(HOLDING) < 64.0:
-		hint = "E · Відкрити клітку" if trials.progress["station_mother"] > 0 else "Спершу підніми засув ліворуч."
-	caption.text = hint + "\nA/D або ←/→ · рух    Пробіл · стрибок    R · повернутися до входу"
+
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_echo():

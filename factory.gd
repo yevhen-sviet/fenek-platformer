@@ -25,8 +25,6 @@ var backdrop: Sprite2D
 var pump_art: Sprite2D
 var vapor: Polygon2D
 var lights: Array[Polygon2D] = []
-var status: Label
-var hint: Label
 var checkpoint := START
 var opened := [false, false]
 var stopped := false
@@ -70,21 +68,9 @@ func _ready() -> void:
 	camera.position = Vector2(480, 270)
 	add_child(camera)
 	camera.make_current()
-	RouteSign.place(self, fennec, START, "←", "Канатна станція", "E · Повернутися")
-	forest_sign = RouteSign.place(self, fennec, PUMP_CONTROL, "→", "Затоплена балка", "E · Повернутися до лісу", 105.0)
-	var interface := CanvasLayer.new()
-	add_child(interface)
-	status = _label(interface, Vector2(140, 19))
-	hint = _label(interface, Vector2(20, 488))
+	RouteSign.place(self, fennec, START, Vector2.LEFT, true)
+	forest_sign = RouteSign.place(self, fennec, PUMP_CONTROL, Vector2.RIGHT, true, 105.0)
 	_update_indicators()
-
-func _label(parent: CanvasLayer, at: Vector2) -> Label:
-	var label := Label.new()
-	label.position = at
-	label.add_theme_color_override("font_shadow_color", Color.BLACK)
-	label.add_theme_constant_override("shadow_offset_y", 2)
-	parent.add_child(label)
-	return label
 
 func _sprite(art: Texture2D, box: Rect2, order := 0) -> Sprite2D:
 	var sprite := Sprite2D.new()
@@ -186,7 +172,6 @@ func _update_indicators() -> void:
 	for index in SWITCHES.size():
 		lights[index].color = Color("#a7c7ae") if opened[index] else Color("#ffb061")
 	lights[-1].color = Color("#b4dbbd") if stopped else Color("#e4c18b") if not opened.has(false) else Color("#a47e6c")
-	status.text = "Завод · Скиди зупинено" if stopped else "Завод · Перемикачі %d/2" % opened.count(true)
 
 func _physics_process(_delta: float) -> void:
 	fennec.position.x = clampf(fennec.position.x, 12.0, WORLD_END - 12.0)
@@ -200,7 +185,7 @@ func _physics_process(_delta: float) -> void:
 func _process(delta: float) -> void:
 	clock += delta
 	trials.update(fennec, delta)
-	forest_sign.set_access(stopped, "Потрібно зупинити скиди")
+	forest_sign.set_access(stopped)
 	steam_dispersed = maxf(0.0, steam_dispersed - delta)
 	var steam_phase := fposmod(clock, 3.4)
 	steam_active = not opened[1] and steam_dispersed <= 0.0 and steam_phase >= 1.95 and steam_phase < 3.05
@@ -210,20 +195,7 @@ func _process(delta: float) -> void:
 	backdrop.position.x = 568.0 + (camera.position.x - 480.0) * 0.57
 	vapor.modulate.a = move_toward(vapor.modulate.a, 0.0 if stopped else 0.69 + sin(clock * 2.4) * 0.21, delta)
 	pump_art.modulate = pump_art.modulate.lerp(Color("#68726f") if stopped else Color.WHITE, minf(delta * 2.0, 1.0))
-	var action := "Знайди два перемикачі, щоб відкрити головний пульт."
-	if fennec.position.distance_to(START) < 70.0:
-		action = "E · Повернутися на станцію"
-	elif fennec.position.distance_to(PUMP_CONTROL) < 62.0:
-		if stopped:
-			action = "E · Повернутися до лісу"
-		else:
-			action = "E · Зупинити скиди" if not opened.has(false) else "Спочатку активуй обидва перемикачі."
-	else:
-		for index in SWITCHES.size():
-			if fennec.position.distance_to(SWITCHES[index]) < 60.0:
-				action = "Перемикач активовано." if opened[index] else "E · Активувати перемикач"
-	var roar_hint := "    Q · рев" if fennec.roar_unlocked else ""
-	hint.text = action + "\nA/D або ←/→ · рух    Пробіл · стрибок    Shift · розгін" + roar_hint + "    R · до входу"
+
 
 func _disperse_steam(origin: Vector2) -> void:
 	if origin.distance_to(Vector2(792, 421)) < 155.0:
