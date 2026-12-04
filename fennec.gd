@@ -388,6 +388,9 @@ func take_hit(from_x: float) -> bool:
 		_stumble_away(from_x)
 	return true
 
+func recover_lives() -> void:
+	_set_lives(MAX_LIVES)
+
 func _set_lives(count: int) -> void:
 	lives = count
 	get_tree().set_meta(LIVES_META, MAX_LIVES if lives == 0 else lives)

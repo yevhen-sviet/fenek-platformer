@@ -1,5 +1,6 @@
 extends Node2D
 
+const RestSpot = preload("res://rest_spot.gd")
 const Trail = preload("res://trail_transition.gd")
 
 const Fennec = preload("res://fennec.gd")
@@ -44,6 +45,7 @@ var moving_log: AnimatableBody2D
 var instructions: Label
 var track_light: Polygon2D
 var checkpoint := START
+var rest_spot: RestSpot
 var midpoint_unlocked := false
 var return_point := START
 var channel_origin_reached := false
@@ -117,6 +119,9 @@ func _ready() -> void:
 	screen_x = clampf(spawn.x + 45.0, 480.0, WORLD_END - 480.0)
 	camera.position = Vector2(screen_x, 270)
 	camera.make_current()
+	rest_spot = RestSpot.new()
+	rest_spot.position = MIDPOINT + Vector2(26, 0)
+	add_child(rest_spot)
 	_build_hud()
 	get_tree().remove_meta(&"enter_from_forest")
 	Trail.enter(self)
@@ -357,7 +362,11 @@ func _process(delta: float) -> void:
 		splash_left = maxf(splash_left - delta, 0.0)
 		queue_redraw()
 	var hint := "Дістанься до слідів на протилежному березі."
-	if fennec.position.distance_to(START) < 70.0:
+	if rest_spot.can_rest(fennec):
+		hint = "E · Відпочити й відновити життя"
+	elif rest_spot.glow_time > 0.0:
+		hint = "Життя відновлено."
+	elif fennec.position.distance_to(START) < 70.0:
 		hint = "Стежка ліворуч виводить на узлісся"
 	elif roots_open and fennec.position.distance_to(ROOTS_EXIT) < 59.0:
 		hint = "Стежка під коріння веде до Підліску"
@@ -406,6 +415,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		if encounters != null:
 			encounters.reset_contact()
 		message = ""
+	elif event.is_action_pressed("interact") and rest_spot.can_rest(fennec):
+		rest_spot.rest(fennec)
+		soundscape.play_event("leaves", 0.65)
 	elif event.is_action_pressed("interact") and fennec.position.distance_to(START) < 70.0:
 		_walk_out(FOREST_PATH, &"return_from_basin")
 	elif event.is_action_pressed("interact") and roots_open and fennec.position.distance_to(ROOTS_EXIT) < 59.0:

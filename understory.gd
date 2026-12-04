@@ -1,5 +1,6 @@
 extends Node2D
 
+const RestSpot = preload("res://rest_spot.gd")
 const Trail = preload("res://trail_transition.gd")
 
 const Fennec = preload("res://fennec.gd")
@@ -37,6 +38,7 @@ var east_gate_collider: CollisionShape2D
 var first_bridge: StaticBody2D
 var ridge_bridge: StaticBody2D
 var checkpoint := START
+var rest_spot: RestSpot
 var caption: Label
 var warning := 0.0
 var time := 0.0
@@ -77,6 +79,9 @@ func _ready() -> void:
 	camera.position = Vector2(clampf(checkpoint.x + 55.0, 480.0, WORLD_END - 480.0), 270)
 	add_child(camera)
 	camera.make_current()
+	rest_spot = RestSpot.new()
+	rest_spot.position = BRAMBLE_CHECKPOINT
+	add_child(rest_spot)
 	_build_hud()
 	get_tree().remove_meta(&"enter_from_grove_roots")
 	Trail.enter(self)
@@ -255,7 +260,11 @@ func _process(delta: float) -> void:
 	for fallback in branch_sprites:
 		fallback.visible = volume.stage == null or not volume.enabled
 	var hint := "Під корінням є стежка до дальнього берега балки."
-	if fennec.position.distance_to(START) < 63.0:
+	if rest_spot.can_rest(fennec):
+		hint = "E · Відпочити й відновити життя"
+	elif rest_spot.glow_time > 0.0:
+		hint = "Життя відновлено."
+	elif fennec.position.distance_to(START) < 63.0:
 		hint = "Стежка ліворуч виводить на узлісся"
 	elif fennec.position.distance_to(EAST_GATE) < 70.0 and not trials.completed["roots_upper"]:
 		hint = "Спершу дістанься засуву на верхньому корені."
@@ -277,7 +286,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("respawn"):
 		fennec.respawn(START)
 	elif event.is_action_pressed("interact"):
-		if fennec.position.distance_to(START) < 63.0:
+		if rest_spot.can_rest(fennec):
+			rest_spot.rest(fennec)
+			soundscape.play_event("leaves", 0.65)
+		elif fennec.position.distance_to(START) < 63.0:
 			_travel("res://forest.tscn", "return_from_understory")
 		elif fennec.position.distance_to(BASIN_GATE) < 72.0 and trials.completed["roots_gate"]:
 			_travel("res://basin.tscn", "enter_from_understory")
