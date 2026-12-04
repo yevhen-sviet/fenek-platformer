@@ -19,6 +19,7 @@ const THORNS = preload("res://art/basin-thorns.png")
 const FERNS = preload("res://art/fern-framing.png")
 const START := Vector2(108, 431)
 const BRAMBLE_CHECKPOINT := Vector2(819, 431)
+const CREEK_TRAIL := Vector2(508, 368)
 const EAST_GATE := Vector2(1860, 407)
 const BASIN_GATE := Vector2(1997, 420)
 const WORLD_END := 2100.0
@@ -70,10 +71,13 @@ func _ready() -> void:
 	if get_tree().get_meta("return_from_basin_roots", false):
 		get_tree().remove_meta("return_from_basin_roots")
 		checkpoint = BASIN_GATE
+	if get_tree().has_meta(&"return_from_moss_creek"):
+		get_tree().remove_meta(&"return_from_moss_creek")
+		checkpoint = CREEK_TRAIL
 	fennec.respawn(checkpoint)
 	encounters = Encounters.new()
 	add_child(encounters)
-	encounters.configure(fennec, trials, soundscape, false)
+	encounters.configure(fennec, trials, soundscape, "roots")
 	fennec.exhausted.connect(_combat_checkpoint)
 	camera = Camera2D.new()
 	camera.position = Vector2(clampf(checkpoint.x + 55.0, 480.0, WORLD_END - 480.0), 270)
@@ -131,6 +135,7 @@ func _build_landscape() -> void:
 	_branch(Rect2(455, 368, 163, 38), true)
 	_branch(Rect2(1157, 271, 222, 42), true)
 	_sprite(self, THORNS, Rect2(902, 382, 89, 49), 1)
+	_sprite(self, FERNS, Rect2(1210, 390, 177, 42), 1).modulate = Color(0.54, 0.64, 0.51, 0.68)
 	cover = _sprite(self, BRANCH, Rect2(603, 427, 70, 23), -1)
 	_build_low_root()
 	_build_east_gate()
@@ -270,12 +275,14 @@ func _process(delta: float) -> void:
 		hint = "Спершу дістанься засуву на верхньому корені."
 	elif fennec.position.distance_to(BASIN_GATE) < 72.0 and trials.completed["roots_gate"]:
 		hint = "Йди праворуч до дальнього берега балки"
+	elif fennec.position.distance_to(CREEK_TRAIL) < 42.0 and fennec.is_on_floor():
+		hint = "E · Стежка до Мохового струмка"
 	elif fennec.position.x > 510.0 and fennec.position.x < 660.0 and fennec.position.y > 419.0:
 		hint = "S / ↓ · Під коренем до схованки" if not trials.completed["roots_fork"] else "S / ↓ · Пройти під низьким коренем"
 	elif fennec.position.x > 415.0 and fennec.position.x < 640.0:
 		hint = "Верхній корінь — заскочи, щоб оглянути розвилку." if not trials.completed["roots_fork"] else "По верхньому кореню можна обійти низький прохід."
 	elif fennec.webbed:
-		hint = "Павутина сповільнює. Верхній корінь проходить над нею."
+		hint = "S / ↓ · Сховайся в папороті або обійди павутину верхнім коренем."
 	elif warning > 0.0:
 		hint = "Перестрибни колючки. Почни стрибок перед їхнім краєм."
 	caption.text = hint + "\nA/D або ←/→ · рух    Пробіл · стрибок    S / ↓ · пригнутись    E · взаємодія    F · укус    R · до входу"
@@ -289,6 +296,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		if rest_spot.can_rest(fennec):
 			rest_spot.rest(fennec)
 			soundscape.play_event("leaves", 0.65)
+		elif fennec.is_on_floor() and fennec.position.distance_to(CREEK_TRAIL) < 42.0:
+			_travel("res://moss_creek.tscn", &"enter_moss_creek")
 		elif fennec.position.distance_to(START) < 63.0:
 			_travel("res://forest.tscn", "return_from_understory")
 		elif fennec.position.distance_to(BASIN_GATE) < 72.0 and trials.completed["roots_gate"]:

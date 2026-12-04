@@ -44,6 +44,20 @@ static func understory() -> Array:
 			_press(1860, 407, "E · Підняти засув із боку тунелю")])
 	]
 
+static func moss_creek() -> Array:
+	return [
+		_task("moss_bank", "Нанос біля струмка", Vector2(400, 444), [
+			_press(400, 444, "E · Розгребти гілки біля води")]),
+		_task("moss_ferns", "Зарості папороті", Vector2(846, 434), [
+			{"at": Vector2(846, 434), "mode": "crouch", "hint": "S / ↓ · Прокрадись під папороттю"}]),
+		_task("moss_stones", "Промоїна", Vector2(1735, 438), [
+			_land(1735, 438, "Перестрибни промоїну й приземлися на дальньому березі", 36.0)]),
+		_task("moss_crown", "Гілки над водою", Vector2(2555, 305), [
+			_land(2555, 305, "Застрибни на середню гілку", 38.0)]),
+		_task("moss_lookout", "Гребінь над струмком", Vector2(3975, 422), [
+			_press(3975, 422, "E · Відкрити коротку стежку до Підліску")])
+	]
+
 static func station() -> Array:
 	return [
 		_task("station_ramp", "Підхід до станції", Vector2(293, 452), [

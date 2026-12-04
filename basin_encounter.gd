@@ -18,9 +18,10 @@ var clock := 0.0
 var previous_feet := Vector2.ZERO
 var basin_encounter := true
 var webs: Array[Rect2] = []
+var hiding_places: Array[Rect2] = []
 
-func configure(player: Fennec, rewards: RoomTrials, sounds: RoomSound, in_basin := true) -> void:
-	basin_encounter = in_basin
+func configure(player: Fennec, rewards: RoomTrials, sounds: RoomSound, region := "basin") -> void:
+	basin_encounter = region == "basin"
 	fox = player
 	trials = rewards
 	audio = sounds
@@ -29,7 +30,14 @@ func configure(player: Fennec, rewards: RoomTrials, sounds: RoomSound, in_basin 
 	process_physics_priority = 12
 	fox.bit.connect(_bite)
 	fox.roared.connect(_roar)
-	if not basin_encounter:
+	if region == "moss":
+		_spawn("moss_beetle_low", false, Vector2(650, 860), Vector2(810, 434), false, true)
+		_spawn("moss_beetle_ridge", false, Vector2(3070, 3290), Vector2(3240, 433), false, true)
+		hiding_places.append(Rect2(615, 380, 292, 68))
+		hiding_places.append(Rect2(3010, 374, 299, 74))
+		return
+	if region == "roots":
+		hiding_places.append(Rect2(1211, 359, 176, 67))
 		_spawn("roots_spider", false, Vector2(1227, 1343), Vector2(1310, 410), true)
 		webs.append(Rect2(1230, 376, 63, 42))
 		webs.append(Rect2(1325, 378, 53, 38))
@@ -47,9 +55,9 @@ func configure(player: Fennec, rewards: RoomTrials, sounds: RoomSound, in_basin 
 	bramble.z_index = 1
 	add_child(bramble)
 
-func _spawn(key: String, is_snail: bool, limits: Vector2, at: Vector2, spider := false) -> void:
+func _spawn(key: String, is_snail: bool, limits: Vector2, at: Vector2, spider := false, beetle := false) -> void:
 	var enemy := Enemy.new()
-	enemy.configure(key, is_snail, limits, at, spider)
+	enemy.configure(key, is_snail, limits, at, spider, beetle)
 	enemy.retreated.connect(_drop)
 	enemy.warning_started.connect(func() -> void: audio.play_event("scrape", 0.75))
 	enemies.append(enemy)
@@ -57,9 +65,13 @@ func _spawn(key: String, is_snail: bool, limits: Vector2, at: Vector2, spider :=
 
 func _physics_process(delta: float) -> void:
 	clock += delta
+	var concealed := false
+	if fox.crouched:
+		for cover in hiding_places:
+			concealed = concealed or cover.has_point(fox.position)
 	var danger := 0.0
 	for enemy in enemies:
-		enemy.tick(delta, fox)
+		enemy.tick(delta, fox, concealed and not enemy.snail)
 		_check_enemy_contact(enemy)
 		if enemy.state != Enemy.State.RETREATED:
 			var distance := fox.position.distance_to(enemy.position)
@@ -87,8 +99,8 @@ func _check_enemy_contact(enemy: Enemy) -> void:
 	var shell_top := enemy.position.y - 27.0
 	var descending := not fox.is_on_floor() and fox.velocity.y > 105.0
 	var crosses_shell := previous_feet.y <= shell_top + 6.0 and fox.position.y >= shell_top - 3.0
-	if enemy.snail and descending and dx < 22.0 and crosses_shell and fox.position.y <= shell_top + 14.0:
-		enemy.hit(2, fox.position.x)
+	if (enemy.snail or enemy.beetle) and descending and dx < 22.0 and crosses_shell and fox.position.y <= shell_top + 14.0:
+		enemy.hit(3 if enemy.beetle else 2, fox.position.x)
 		fox.bounce_from_stomp()
 		return
 	if enemy.dangerous() and dx < 25.0 and absf(fox.position.y - enemy.position.y) < 27.0:
@@ -116,7 +128,10 @@ func _bite(origin: Vector2, facing: float) -> void:
 			nearest = enemy
 			best = forward
 	if nearest != null:
-		nearest.hit(1, origin.x)
+		if nearest.beetle and (origin.x - nearest.position.x) * nearest.facing > 0.0:
+			audio.play_event("scrape", 0.55)
+		else:
+			nearest.hit(1, origin.x)
 
 func _roar(origin: Vector2) -> void:
 	for enemy in enemies:

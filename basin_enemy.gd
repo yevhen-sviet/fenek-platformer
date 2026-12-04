@@ -11,6 +11,7 @@ const RAT_ART = preload("res://art/basin-rat.png")
 var id := ""
 var snail := false
 var spider := false
+var beetle := false
 var state := State.PATROL
 var life := 2
 var facing := -1.0
@@ -24,10 +25,13 @@ var art: Sprite2D
 var rest: Texture2D
 var run: Texture2D
 
-func configure(key: String, is_snail: bool, limits: Vector2, at: Vector2, is_spider := false) -> void:
+func configure(key: String, is_snail: bool, limits: Vector2, at: Vector2, is_spider := false, is_beetle := false) -> void:
 	id = key
 	snail = is_snail
 	spider = is_spider
+	beetle = is_beetle
+	if beetle:
+		life = 3
 	if spider:
 		life = 1
 	patrol_min = limits.x
@@ -36,7 +40,7 @@ func configure(key: String, is_snail: bool, limits: Vector2, at: Vector2, is_spi
 	z_index = 1
 
 func _ready() -> void:
-	if spider:
+	if spider or beetle:
 		return
 	rest = SNAIL_ART if snail else _crop(Rect2(24, 183, 900, 365))
 	run = rest if snail else _crop(Rect2(1007, 186, 1158, 345))
@@ -51,7 +55,7 @@ func _crop(region: Rect2) -> AtlasTexture:
 	frame.filter_clip = true
 	return frame
 
-func tick(delta: float, fox: CharacterBody2D) -> void:
+func tick(delta: float, fox: CharacterBody2D, concealed := false) -> void:
 	if state == State.RETREATED:
 		return
 	clock += delta
@@ -59,7 +63,7 @@ func tick(delta: float, fox: CharacterBody2D) -> void:
 	state_time = maxf(0.0, state_time - delta)
 	match state:
 		State.PATROL:
-			if not snail and absf(fox.position.x - position.x) < (116.0 if spider else 154.0) and absf(fox.position.y - position.y) < 44.0:
+			if not snail and not concealed and absf(fox.position.x - position.x) < (116.0 if spider else 154.0) and absf(fox.position.y - position.y) < 44.0:
 				facing = signf(fox.position.x - position.x) if absf(fox.position.x - position.x) > 2.0 else facing
 				state = State.WINDUP
 				state_time = 0.52
@@ -90,7 +94,7 @@ func tick(delta: float, fox: CharacterBody2D) -> void:
 		var floor_hit := get_world_2d().direct_space_state.intersect_ray(ray)
 		if not floor_hit.is_empty():
 			position.y = floor_hit.position.y
-	if not spider:
+	if not spider and not beetle:
 		_render_pose()
 	queue_redraw()
 
@@ -110,7 +114,7 @@ func hit(amount: int, from_x: float) -> void:
 		state = State.RETREATED
 		retreated.emit(self)
 		var dip := create_tween().set_parallel(true)
-		if spider:
+		if spider or beetle:
 			dip.tween_property(self, "modulate:a", 0.0, 0.27)
 		else:
 			dip.tween_property(art, "modulate:a", 0.0, 0.27)
@@ -142,7 +146,9 @@ func _render_pose() -> void:
 	art.modulate = Color("#d4cbb0") if state == State.WINDUP else Color.WHITE
 
 func _draw() -> void:
-	if spider:
+	if beetle:
+		_draw_beetle()
+	elif spider:
 		_draw_spider()
 	elif state == State.WINDUP:
 		var length := 9.0 + 8.0 * (1.0 - state_time / 0.52)
@@ -174,3 +180,25 @@ func _draw_spider() -> void:
 	var eyes := Color("#f6ac65") if state == State.WINDUP else Color("#cba18c")
 	draw_circle(head + Vector2(3.0 * facing, -1.2), 1.15, eyes, true, -1.0, true)
 	draw_circle(head + Vector2(0.5 * facing, -2.0), 0.9, eyes, true, -1.0, true)
+
+func _draw_beetle() -> void:
+	var shell := Vector2(-4.0 * facing, -13.0)
+	var running := state == State.PATROL or state == State.CHARGE
+	var cycle := clock * (26.0 if state == State.CHARGE else 11.0)
+	for leg in 6:
+		var root := shell + Vector2((leg % 3 - 1.0) * 8.0, 3.0)
+		var step := sin(cycle + leg * PI) * (4.0 if running else 0.0)
+		var paw := Vector2(root.x * 1.65 + step, -1.0 - maxf(step, 0.0))
+		draw_polyline(PackedVector2Array([root, root + Vector2(step, 5.0), paw]), Color("#392c28"), 2.4, true)
+	draw_set_transform(shell, 0.12 * facing, Vector2(1.50, 0.82))
+	draw_circle(Vector2.ZERO, 12.0, Color("#40372a"), true, -1.0, true)
+	draw_circle(Vector2(-1, -2), 9.0, Color("#806e49"), true, -1.0, true)
+	draw_arc(Vector2(-2, -2), 8.0, 3.55, 5.65, 16, Color("#b7a16b"), 1.3, true)
+	draw_line(Vector2(-8, -4), Vector2(10, -1), Color("#514432"), 1.2, true)
+	draw_set_transform(Vector2.ZERO)
+	var head := Vector2(11.0 * facing, -9.0)
+	draw_circle(head, 6.0, Color("#48392e"), true, -1.0, true)
+	draw_polyline(PackedVector2Array([head, head + Vector2(9 * facing, -6), head + Vector2(13 * facing, -4)]),
+		Color("#ac9168"), 1.3, true)
+	draw_circle(head + Vector2(2 * facing, -2), 1.4,
+		Color("#ffd475") if state == State.WINDUP else Color("#bc8d67"), true, -1.0, true)

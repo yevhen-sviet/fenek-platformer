@@ -80,7 +80,8 @@ func update(actor: CharacterBody2D, delta: float) -> void:
 		var step: Dictionary = task.steps[progress[id]]
 		var icon: Node2D = markers[id][progress[id]]
 		icon.modulate.a = 0.80 + 0.16 * sin(clock * 4.0)
-		if step.mode == "land" and actor.is_on_floor() and actor.position.distance_to(step.at) <= step.get("radius", 28.0):
+		var stance_matches: bool = step.mode == "land" or (step.mode == "crouch" and actor.get("crouched") == true)
+		if stance_matches and actor.is_on_floor() and actor.position.distance_to(step.at) <= step.get("radius", 28.0):
 			_advance(task, actor.position)
 	display.text = caption(actor.position)
 
