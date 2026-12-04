@@ -10,6 +10,8 @@ const BODY_WIDTH := 20.0
 const STANDING_HEIGHT := 32.0
 const CROUCH_HEIGHT := 17.0
 const SPRINT_SPEED := 690.0
+const SPRINT_DURATION := 2.0
+const SPRINT_RECOVERY := 0.9
 const ACCELERATION := 2000.0
 const GRAVITY := 1120.0
 const JUMP_SPEED := 425.0
@@ -47,6 +49,12 @@ const GROOM_DURATIONS := [2.3, 2.45, 2.25]
 
 var jump_limit := 1
 var sprint_unlocked := false
+var sprint_left := 0.0
+var sprint_recovery := 0.0
+var sprint_armed := true
+var threat := 0.0
+var ear_alert := 0.0
+var webbed := false
 var jumps_used := 0
 var facing := 1.0
 var jump_buffer := 0.0
@@ -137,12 +145,15 @@ func _physics_process(delta: float) -> void:
 	var direction := Input.get_axis("move_left", "move_right")
 	if not is_zero_approx(direction):
 		facing = signf(direction)
-	var sprinting := was_grounded and not crouched and sprint_unlocked and Input.is_action_pressed("sprint")
-	var carrying_speed := not was_grounded and absf(velocity.x) > RUN_SPEED and (
+	var sprint_held := Input.is_action_pressed("sprint")
+	_update_sprint(delta, was_grounded and not crouched and not is_zero_approx(direction), sprint_held)
+	var sprinting := was_grounded and sprint_left > 0.0 and sprint_held
+	var carrying_speed := not was_grounded and not webbed and sprint_left > 0.0 and absf(velocity.x) > RUN_SPEED and (
 		is_zero_approx(direction) or signf(velocity.x) == signf(direction))
 	if not carrying_speed and hitstun <= 0.0:
 		var target_speed := CROUCH_SPEED if crouched else (SPRINT_SPEED if sprinting else RUN_SPEED)
-		velocity.x = move_toward(velocity.x, direction * target_speed, ACCELERATION * delta)
+		var traction := 0.56 if webbed else 1.0
+		velocity.x = move_toward(velocity.x, direction * target_speed * traction, ACCELERATION * delta)
 	if is_on_floor():
 		jumps_used = 0
 		coyote = COYOTE_TIME
@@ -165,7 +176,8 @@ func _physics_process(delta: float) -> void:
 	var impact_speed := velocity.y
 	move_and_slide()
 	_play_contact_sounds(was_grounded, impact_speed, direction)
-	_update_idle(delta, absf(direction) > 0.01 or crouched)
+	_update_idle(delta, absf(direction) > 0.01 or crouched or threat > 0.0)
+	ear_alert = lerpf(ear_alert, threat, 1.0 - exp(-delta * 12.0))
 	crouch_pose = move_toward(crouch_pose, 1.0 if crouched else 0.0, delta * 10.0)
 
 	landing_time = maxf(landing_time - delta, 0.0)
@@ -192,7 +204,22 @@ func _physics_process(delta: float) -> void:
 	if model_preview != null and model_preview.visible:
 		var floor_normal := get_floor_normal() if is_on_floor() else Vector2.UP
 		model_preview.animate(delta, velocity, is_on_floor(), landing_time > 0.0, facing,
-			floor_normal, air_jump_started, idle_action, _idle_phase(), crouch_pose)
+			floor_normal, air_jump_started, idle_action, _idle_phase(), crouch_pose, ear_alert)
+
+func _update_sprint(delta: float, can_start: bool, held: bool) -> void:
+	var was_active := sprint_left > 0.0
+	sprint_left = maxf(0.0, sprint_left - delta)
+	sprint_recovery = maxf(0.0, sprint_recovery - delta)
+	if was_active and (sprint_left <= 0.0 or (is_on_floor() and (not held or crouched))):
+		sprint_left = 0.0
+		sprint_recovery = SPRINT_RECOVERY
+	if not held:
+		sprint_armed = true
+	if sprint_unlocked and sprint_armed and held and can_start and sprint_left <= 0.0 and sprint_recovery <= 0.0:
+		sprint_left = SPRINT_DURATION
+		sprint_armed = false
+	if was_active or sprint_left > 0.0:
+		queue_redraw()
 
 func _update_crouch(grounded: bool) -> void:
 	if Input.is_action_pressed("crouch") and grounded:
@@ -302,6 +329,13 @@ func respawn(at: Vector2) -> void:
 	position = at
 	_set_crouched(false)
 	crouch_pose = 0.0
+	sprint_left = 0.0
+	sprint_recovery = 0.0
+	sprint_armed = not Input.is_action_pressed("sprint")
+	threat = 0.0
+	ear_alert = 0.0
+	webbed = false
+	queue_redraw()
 	velocity = Vector2.ZERO
 	jumps_used = 0
 	jump_buffer = 0.0
@@ -324,6 +358,10 @@ func stumble_away(from_x: float) -> void:
 	velocity = Vector2((1.0 if position.x >= from_x else -1.0) * 165.0, -184.0)
 
 func _draw() -> void:
+	if sprint_left > 0.0:
+		draw_line(Vector2(-12, -54), Vector2(12, -54), Color("#26322e"), 3.0, true)
+		draw_line(Vector2(-12, -54), Vector2(-12 + 24 * sprint_left / SPRINT_DURATION, -54),
+			Color("#eeb767"), 2.0, true)
 	if bite_wave > 0.0:
 		var arc_start := -0.75 if facing > 0.0 else PI - 0.75
 		draw_arc(Vector2(19.0 * facing, -21.0), 16.0, arc_start, arc_start + 1.5, 14,

@@ -518,7 +518,7 @@ func _process(delta: float) -> void:
 			message = ""
 	elif not crossed_gap and fennec.position.x > EAST_START.x and fennec.position.x < FAR_BANK:
 		action_hint = "Набери швидкість до краю яру. " if sprint else "Для яру потрібна надшвидкість. Крамниця ліворуч. "
-	var sprint_hint := "    Shift · розгін" if sprint else ""
+	var sprint_hint := "    Shift · розгін до 2 с" if sprint else ""
 	prompt.text = action_hint + message + "\nA/D або ←/→ · рух    Пробіл · стрибок" + sprint_hint + "    R · повернутися"
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -567,7 +567,7 @@ func _buy_skill(index: int) -> void:
 			message = "Використай третій стрибок під високою гілкою."
 		2:
 			sprint = true
-			message = "Затисни Shift на землі, щоб розігнатися перед яром."
+			message = "Натисни Shift перед краєм яру. Розгін триває до 2 секунд."
 		3:
 			roar = true
 			message = "Q · Рев на мить розсіює пориви пари."

@@ -10,6 +10,7 @@ const RAT_ART = preload("res://art/basin-rat.png")
 
 var id := ""
 var snail := false
+var spider := false
 var state := State.PATROL
 var life := 2
 var facing := -1.0
@@ -23,15 +24,20 @@ var art: Sprite2D
 var rest: Texture2D
 var run: Texture2D
 
-func configure(key: String, is_snail: bool, limits: Vector2, at: Vector2) -> void:
+func configure(key: String, is_snail: bool, limits: Vector2, at: Vector2, is_spider := false) -> void:
 	id = key
 	snail = is_snail
+	spider = is_spider
+	if spider:
+		life = 1
 	patrol_min = limits.x
 	patrol_max = limits.y
 	position = at
 	z_index = 1
 
 func _ready() -> void:
+	if spider:
+		return
 	rest = SNAIL_ART if snail else _crop(Rect2(24, 183, 900, 365))
 	run = rest if snail else _crop(Rect2(1007, 186, 1158, 345))
 	art = Sprite2D.new()
@@ -53,19 +59,19 @@ func tick(delta: float, fox: CharacterBody2D) -> void:
 	state_time = maxf(0.0, state_time - delta)
 	match state:
 		State.PATROL:
-			if not snail and absf(fox.position.x - position.x) < 154.0 and absf(fox.position.y - position.y) < 44.0:
+			if not snail and absf(fox.position.x - position.x) < (116.0 if spider else 154.0) and absf(fox.position.y - position.y) < 44.0:
 				facing = signf(fox.position.x - position.x) if absf(fox.position.x - position.x) > 2.0 else facing
 				state = State.WINDUP
 				state_time = 0.52
 				warning_started.emit()
 			else:
-				_advance(facing * (24.0 if snail else 42.0) * delta, true)
+				_advance(facing * (24.0 if snail else (53.0 if spider else 42.0)) * delta, true)
 		State.WINDUP:
 			if state_time <= 0.0:
 				state = State.CHARGE
 				state_time = 0.41
 		State.CHARGE:
-			_advance(facing * 267.0 * delta, false)
+			_advance(facing * (218.0 if spider else 267.0) * delta, false)
 			if state_time <= 0.0 or is_equal_approx(position.x, patrol_min) or is_equal_approx(position.x, patrol_max):
 				state = State.RECOVERY
 				state_time = 0.74
@@ -84,7 +90,8 @@ func tick(delta: float, fox: CharacterBody2D) -> void:
 		var floor_hit := get_world_2d().direct_space_state.intersect_ray(ray)
 		if not floor_hit.is_empty():
 			position.y = floor_hit.position.y
-	_render_pose()
+	if not spider:
+		_render_pose()
 	queue_redraw()
 
 func _advance(distance: float, turn_at_edge: bool) -> void:
@@ -103,8 +110,11 @@ func hit(amount: int, from_x: float) -> void:
 		state = State.RETREATED
 		retreated.emit(self)
 		var dip := create_tween().set_parallel(true)
-		dip.tween_property(art, "modulate:a", 0.0, 0.27)
-		dip.tween_property(art, "position:y", art.position.y + 7.0, 0.27)
+		if spider:
+			dip.tween_property(self, "modulate:a", 0.0, 0.27)
+		else:
+			dip.tween_property(art, "modulate:a", 0.0, 0.27)
+			dip.tween_property(art, "position:y", art.position.y + 7.0, 0.27)
 		queue_redraw()
 		return
 	push_back(from_x, 133.0)
@@ -132,8 +142,35 @@ func _render_pose() -> void:
 	art.modulate = Color("#d4cbb0") if state == State.WINDUP else Color.WHITE
 
 func _draw() -> void:
-	if state == State.WINDUP:
+	if spider:
+		_draw_spider()
+	elif state == State.WINDUP:
 		var length := 9.0 + 8.0 * (1.0 - state_time / 0.52)
 		for index in 3:
 			var at := Vector2(facing * (12.0 + index * 6.0), -2.0)
 			draw_line(at, at + Vector2(facing * length, -2.0 - index), Color("#c2a274"), 1.4, true)
+
+
+func _draw_spider() -> void:
+	var running := state == State.PATROL or state == State.CHARGE
+	var cycle := clock * (27.0 if state == State.CHARGE else 13.0)
+	var crouch := 3.2 if state == State.WINDUP else 0.0
+	var shell := Vector2(-4.0 * facing, -13.0 + crouch)
+	for side in [1.0, -1.0]:
+		for leg in 4:
+			var stride := sin(cycle + leg * PI + side * 0.8) * (4.8 if running else 0.0)
+			var spread := (leg - 1.5) * 11.8
+			var joint := shell + Vector2(spread * 0.82 + stride * 0.35, -7.0 - side * 2.0)
+			var paw := Vector2(spread * 1.30 + stride, -1.0 - maxf(0.0, stride * 0.7) - (side + 1.0) * 1.5)
+			var color := Color("#4c434c") if side > 0 else Color("#796272")
+			draw_polyline(PackedVector2Array([shell, joint, paw]), Color("#26212c"), 3.6, true)
+			draw_polyline(PackedVector2Array([shell, joint, paw]), color, 1.7, true)
+	draw_set_transform(shell + Vector2(-4.0 * facing, 0.0), facing * -0.14, Vector2(1.38, 0.88))
+	draw_circle(Vector2.ZERO, 9.0, Color("#40333f"), true, -1.0, true)
+	draw_arc(Vector2(-0.2, 0.0), 6.7, 3.45, 5.61, 14, Color("#856968"), 1.4, true)
+	draw_set_transform(Vector2.ZERO)
+	var head := shell + Vector2(9.0 * facing, 2.0)
+	draw_circle(head, 6.0, Color("#2d2632"), true, -1.0, true)
+	var eyes := Color("#f6ac65") if state == State.WINDUP else Color("#cba18c")
+	draw_circle(head + Vector2(3.0 * facing, -1.2), 1.15, eyes, true, -1.0, true)
+	draw_circle(head + Vector2(0.5 * facing, -2.0), 0.9, eyes, true, -1.0, true)

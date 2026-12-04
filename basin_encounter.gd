@@ -21,8 +21,11 @@ var health := MAX_HEALTH
 var safe_time := 0.0
 var clock := 0.0
 var previous_feet := Vector2.ZERO
+var basin_encounter := true
+var webs: Array[Rect2] = []
 
-func configure(player: Fennec, rewards: RoomTrials, sounds: RoomSound) -> void:
+func configure(player: Fennec, rewards: RoomTrials, sounds: RoomSound, in_basin := true) -> void:
+	basin_encounter = in_basin
 	fox = player
 	trials = rewards
 	audio = sounds
@@ -31,8 +34,15 @@ func configure(player: Fennec, rewards: RoomTrials, sounds: RoomSound) -> void:
 	process_physics_priority = 12
 	fox.bit.connect(_bite)
 	fox.roared.connect(_roar)
+	if not basin_encounter:
+		_spawn("roots_spider", false, Vector2(1227, 1343), Vector2(1310, 410), true)
+		webs.append(Rect2(1230, 376, 63, 42))
+		webs.append(Rect2(1325, 378, 53, 38))
+		return
 	_spawn("basin_snail", true, Vector2(1027, 1167), Vector2(1115, 408))
 	_spawn("basin_rat", false, Vector2(2198, 2332), Vector2(2302, 403))
+	_spawn("basin_spider", false, Vector2(2573, 2650), Vector2(2630, 394), true)
+	webs.append(Rect2(2571, 359, 54, 41))
 
 	var bramble := Sprite2D.new()
 	bramble.texture = BRAMBLE
@@ -42,9 +52,9 @@ func configure(player: Fennec, rewards: RoomTrials, sounds: RoomSound) -> void:
 	bramble.z_index = 1
 	add_child(bramble)
 
-func _spawn(key: String, is_snail: bool, limits: Vector2, at: Vector2) -> void:
+func _spawn(key: String, is_snail: bool, limits: Vector2, at: Vector2, spider := false) -> void:
 	var enemy := Enemy.new()
-	enemy.configure(key, is_snail, limits, at)
+	enemy.configure(key, is_snail, limits, at, spider)
 	enemy.retreated.connect(_drop)
 	enemy.warning_started.connect(func() -> void: audio.play_event("scrape", 0.75))
 	enemies.append(enemy)
@@ -53,10 +63,19 @@ func _spawn(key: String, is_snail: bool, limits: Vector2, at: Vector2) -> void:
 func _physics_process(delta: float) -> void:
 	clock += delta
 	safe_time = maxf(0.0, safe_time - delta)
+	var danger := 0.0
 	for enemy in enemies:
 		enemy.tick(delta, fox)
 		_check_enemy_contact(enemy)
-	_check_bramble()
+		if enemy.state != Enemy.State.RETREATED:
+			var distance := fox.position.distance_to(enemy.position)
+			danger = maxf(danger, 1.0 - smoothstep(60.0, 150.0, distance))
+	fox.threat = danger
+	fox.webbed = false
+	for web in webs:
+		fox.webbed = fox.webbed or web.has_point(fox.position - Vector2(0, 10))
+	if basin_encounter:
+		_check_bramble()
 	for id in drops.keys():
 		var marker: Polygon2D = drops[id]
 		marker.offset.y = sin(clock * 5.0) * 2.8
@@ -142,3 +161,23 @@ func _drop(node: Node2D) -> void:
 	var hop := create_tween().set_trans(Tween.TRANS_SINE)
 	hop.tween_property(marker, "position:y", marker.position.y - 22.0, 0.15)
 	hop.tween_property(marker, "position:y", enemy.position.y - 15.0, 0.16)
+
+
+func _draw() -> void:
+	for web in webs:
+		var center := web.get_center() + Vector2(3, -2)
+		var rim := PackedVector2Array()
+		for index in 8:
+			var radial := Vector2.from_angle(float(index) * TAU / 8.0)
+			rim.append(center + radial * web.size * (0.43 + 0.08 * sin(index * 3.1)))
+		var thread := Color(0.72, 0.82, 0.78, 0.57)
+		draw_line(rim[1], web.end + Vector2(7, -3), thread, 0.95, true)
+		draw_line(rim[3], Vector2(web.position.x - 6, web.end.y), thread, 0.95, true)
+		draw_line(rim[6], center + Vector2(12, -web.size.y * 0.58), thread, 0.95, true)
+		for point in rim:
+			draw_line(center, point, thread, 0.9, true)
+		for ring in [0.36, 0.61, 0.87]:
+			var spiral := PackedVector2Array()
+			for index in 9:
+				spiral.append(center.lerp(rim[index % 8], ring + (0.035 if index % 2 == 0 else 0.0)))
+			draw_polyline(spiral, thread, 0.9, true)

@@ -10,6 +10,7 @@ const Layouts = preload("res://room_trial_layouts.gd")
 const Ground = preload("res://woodland_ground.gd")
 const Depth = preload("res://woodland_depth.gd")
 const Volume = preload("res://woodland_volume.gd")
+const Encounters = preload("res://basin_encounter.gd")
 const PANORAMA = preload("res://art/understory.png")
 const ARCH = preload("res://art/root-arch.png")
 const BRANCH = preload("res://art/canopy-branch.png")
@@ -24,6 +25,7 @@ const WORLD_END := 2100.0
 var fennec: Fennec
 var trials: Trials
 var soundscape: RoomSound
+var encounters: Encounters
 var camera: Camera2D
 var backdrop: Sprite2D
 var depth: Depth
@@ -67,6 +69,10 @@ func _ready() -> void:
 		get_tree().remove_meta("return_from_basin_roots")
 		checkpoint = BASIN_GATE
 	fennec.respawn(checkpoint)
+	encounters = Encounters.new()
+	add_child(encounters)
+	encounters.configure(fennec, trials, soundscape, false)
+	encounters.exhausted.connect(_spider_checkpoint)
 	camera = Camera2D.new()
 	camera.position = Vector2(clampf(checkpoint.x + 55.0, 480.0, WORLD_END - 480.0), 270)
 	add_child(camera)
@@ -236,6 +242,10 @@ func _physics_process(delta: float) -> void:
 		fennec.respawn(checkpoint)
 	fennec.position.x = clampf(fennec.position.x, 12.0, WORLD_END - 12.0)
 
+func _spider_checkpoint() -> void:
+	fennec.respawn(checkpoint)
+	encounters.reset_protection()
+
 func _process(delta: float) -> void:
 	time += delta
 	trials.update(fennec, delta)
@@ -256,9 +266,11 @@ func _process(delta: float) -> void:
 		hint = "S / ↓ · Під коренем до схованки" if not trials.completed["roots_fork"] else "S / ↓ · Пройти під низьким коренем"
 	elif fennec.position.x > 415.0 and fennec.position.x < 640.0:
 		hint = "Верхній корінь — заскочи, щоб оглянути розвилку." if not trials.completed["roots_fork"] else "По верхньому кореню можна обійти низький прохід."
+	elif fennec.webbed:
+		hint = "Павутина сповільнює. Верхній корінь проходить над нею."
 	elif warning > 0.0:
 		hint = "Перестрибни колючки. Почни стрибок перед їхнім краєм."
-	caption.text = hint + "\nA/D або ←/→ · рух    Пробіл · стрибок    S / ↓ · пригнутись    E · взаємодія    R · до входу"
+	caption.text = hint + "\nA/D або ←/→ · рух    Пробіл · стрибок    S / ↓ · пригнутись    E · взаємодія    F · укус    R · до входу"
 
 func _unhandled_input(event: InputEvent) -> void:
 	if leaving or event.is_echo():

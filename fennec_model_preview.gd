@@ -184,7 +184,7 @@ func _build_model() -> void:
 			hocks.append(hock)
 
 func animate(delta: float, motion: Vector2, grounded: bool, landing: bool, facing: float,
-		floor_normal: Vector2, air_jump_started: bool, idle_action := -1, idle_phase := 0.0, crouch := 0.0) -> void:
+		floor_normal: Vector2, air_jump_started: bool, idle_action := -1, idle_phase := 0.0, crouch := 0.0, alert := 0.0) -> void:
 	seconds += delta
 	var speed := absf(motion.x)
 	contact_shadow.visible = grounded
@@ -231,7 +231,7 @@ func animate(delta: float, motion: Vector2, grounded: bool, landing: bool, facin
 	tail.rotation.z = lerpf(tail.rotation.z, sin(seconds * 3.1 + stride - 0.65) * (0.06 + run_mix * 0.15) - pitch * 0.42 + weight * 0.17, blend * 0.55)
 	tail.rotation.y = sin(seconds * 2.1) * (0.095 + 0.055 * run_mix)
 	for index in ears.size():
-		ears[index].rotation.z = 0.25 * run_mix + (0.12 if not grounded else 0.0) + crouch * 0.73 + sin(seconds * 3.0 + index * 0.7) * 0.032
+		ears[index].rotation.z = 0.25 * run_mix + (0.12 if not grounded else 0.0) + maxf(crouch * 0.73, alert * 1.03) + sin(seconds * 3.0 + index * 0.7) * 0.032
 	for index in legs.size():
 		var front := index % 2 == 0
 		var hip := Vector3(0.24 if front else -0.47, 0.47, -0.143 if index < 2 else 0.143)

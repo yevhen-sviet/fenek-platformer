@@ -364,6 +364,8 @@ func _process(delta: float) -> void:
 		hint = "Стежка ліворуч виводить на узлісся"
 	elif roots_open and fennec.position.distance_to(ROOTS_EXIT) < 59.0:
 		hint = "Стежка під коріння веде до Підліску"
+	elif fennec.webbed:
+		hint = "Павутина сповільнює рух."
 	elif fennec.position.distance_to(TRACKS) < 75.0:
 		if recovering:
 			hint = "Скиди зупинено. На воді знову видно світлі відблиски."
@@ -384,7 +386,7 @@ func _process(delta: float) -> void:
 	var combat_controls := "    F · укус" if encounters != null else ""
 	if encounters != null and fennec.roar_unlocked:
 		combat_controls += "    Q · рев"
-	instructions.text = hint + ("    " + message if not message.is_empty() else "") + "\nA/D або ←/→ · рух    Пробіл · стрибок    Shift · розгін" + combat_controls + "    R · до входу"
+	instructions.text = hint + ("    " + message if not message.is_empty() else "") + "\nA/D або ←/→ · рух    Пробіл · стрибок    Shift · розгін до 2 с" + combat_controls + "    R · до входу"
 
 func _combat_checkpoint() -> void:
 	fennec.respawn(checkpoint)
