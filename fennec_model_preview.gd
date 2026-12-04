@@ -1,6 +1,9 @@
 extends Node2D
 
 const RESOLUTION := Vector2i(320, 240)
+const VIEW_HEIGHT := 2.18
+const RENDER_SCALE := 0.40
+const PIXELS_PER_UNIT := RESOLUTION.y * RENDER_SCALE / VIEW_HEIGHT
 const Profile = preload("res://profile_mesh.gd")
 const FUR_ALBEDO = preload("res://art/fennec-fur-albedo.png")
 const FUR_NORMAL = preload("res://art/fennec-fur-normal.png")
@@ -62,7 +65,7 @@ func _ready() -> void:
 	var render := Sprite2D.new()
 	render.centered = false
 	render.texture = viewport.get_texture()
-	render.scale = Vector2.ONE * 0.40
+	render.scale = Vector2.ONE * RENDER_SCALE
 	render.position = Vector2(-64, -76)
 	add_child(render)
 
@@ -93,7 +96,7 @@ func _build_lighting() -> void:
 	var camera := Camera3D.new()
 	viewport.add_child(camera)
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.size = 2.18
+	camera.size = VIEW_HEIGHT
 	camera.position = Vector3(0.13, 0.90, 4)
 	camera.look_at(Vector3(0, 0.65, 0))
 	camera.make_current()
@@ -251,7 +254,7 @@ func animate(delta: float, motion: Vector2, grounded: bool, landing: bool, facin
 		elif idle_action == 2 and index == 3:
 			foot = planted.lerp(Vector2(-0.11, 0.57 + sin(idle_phase * TAU * 8.0) * 0.066), weight)
 		if grounded:
-			foot.y += foot.x * floor_grade
+			foot.y += _support_height(foot.x)
 		else:
 			var kick_x := -0.08 * tuck + 0.08 * push if front else 0.25 * tuck - 0.18 * push
 			foot += Vector2(kick_x, tuck * 0.17 - push * 0.08)
@@ -260,6 +263,21 @@ func animate(delta: float, motion: Vector2, grounded: bool, landing: bool, facin
 		feet[index] = feet[index].lerp(foot, blend)
 		_solve_leg(index, feet[index], front)
 	pose_initialized = true
+
+func _support_height(foot_x: float) -> float:
+	var actor := get_parent() as CharacterBody2D
+	var foot_world := actor.global_position + Vector2(foot_x * cos(rig.rotation.y) * PIXELS_PER_UNIT, 0)
+	var probe := PhysicsRayQueryParameters2D.create(
+		foot_world + Vector2(0, -12), foot_world + Vector2(0, 18), actor.collision_mask, [actor.get_rid()])
+	var hit := actor.get_world_2d().direct_space_state.intersect_ray(probe)
+	if hit.is_empty():
+		# Lift unsupported paws a little when the body still stands on the lip.
+		return 0.09
+	var normal: Vector2 = hit.normal
+	if normal.y > -0.65:
+		return 0.09
+	var contact: Vector2 = hit.position
+	return clampf((foot_world.y - contact.y) / PIXELS_PER_UNIT, -0.18, 0.18)
 
 func _gallop_foot(phase: float) -> Vector2:
 	const STANCE := 0.51
